@@ -19,26 +19,28 @@
 
 ## 兩種模式
 
-| 模式 | 說明 |
-| --- | --- |
-| 同一支手機 | 手機平放在兩人中間，各看各的那半邊。直接打開 `index.html` 就能玩。 |
-| 各用各的手機 | 手牌和偷看只出現在自己的螢幕上。目前用 Claude artifact 的 `room` 連線，所以只有在 Claude 上打開時能用，兩個人都要登入，而且對方要收到邀請。 |
+- **各用各的手機**：一個人開桌，另一個人掃 QR code、點連結或輸入五碼桌號坐下，不用帳號。手牌和偷看只出現在自己的螢幕上。
+- **同一支手機**：手機平放在兩人中間，各看各的那半邊。沒網路也能玩。
 
-在 Claude 以外的地方打開，連線模式會顯示連不上，同機模式不受影響。
+網站可以加到手機主畫面，之後就像 app 一樣全螢幕開啟。
 
 ## 專案結構
 
 ```
-index.html          組好的成品，單一檔案，不要直接改
-build.py            把 src/ 組成 index.html
-src/page.html       版面和樣式
-src/core.js         規則引擎：純資料，不碰畫面
-src/net.js          兩支手機連線
-src/hands.js        白手套的圖
-src/ui.js           畫面、動畫、聲音、操作
-tests/sim.js        規則引擎的隨機對局測試
-tests/two_phones.py 兩支手機連線的端對端測試
-tests/mock_room.js  測試用的假連線
+build.py              把 src/ 組成下面兩份成品
+docs/                 成品：網站（GitHub Pages 用），不要直接改
+dist/claude.html      成品：放在 Claude artifact 上的單一檔案，不要直接改
+
+src/page.html         版面和樣式
+src/core.js           規則引擎：純資料，不碰畫面
+src/net.js            兩支手機之間的約定：誰算規則、傳什麼
+src/web.js            網站版的連線（WebRTC）
+src/hands.js          白手套的圖
+src/ui.js             畫面、動畫、聲音、操作
+src/site.js, sw.js    加到主畫面、離線快取
+assets/               圖示和分享預覽圖
+vendor/               PeerJS、qrcode-generator（都是 MIT 授權）
+tests/                測試
 ```
 
 改完 `src/` 後重新組一次：
@@ -47,20 +49,27 @@ tests/mock_room.js  測試用的假連線
 python3 build.py
 ```
 
+在自己電腦上看網站：
+
+```
+python3 -m http.server -d docs 8000
+```
+
 ## 測試
 
 ```
-node tests/sim.js
-python3 tests/two_phones.py
+node tests/sim.js             規則引擎：隨機對局，檢查不會卡死、祕密不外洩
+python3 tests/website.py      網站版：兩個瀏覽器真的用 WebRTC 連線打完整局
+python3 tests/two_phones.py   Claude 版：用假的 room 連線打完整局
 ```
 
-第二個需要 Playwright 和 Chromium。
+後兩個需要 Playwright 和 Chromium。
 
 ## 連線怎麼運作
 
-開桌的人（桌主）的手機負責算規則，客人只送出動作。桌主傳給客人的資料會先拿掉蓋著的杯子和自己的手牌（`Core.view`），所以客人的手機上沒有不該看到的東西。桌主的手機上有完整的牌局資料。
+桌主的手機負責算規則，客人只送出動作。桌主傳出去的資料會先拿掉蓋著的杯子和自己的手牌（`Core.view`），所以客人的手機上沒有不該看到的東西。桌主的手機上有完整的牌局資料。
 
-要換成別的連線方式，只需要改 `src/net.js`。
+網站版用 PeerJS 的免費公用伺服器牽線，連上之後兩支手機直接互傳，牌局不經過伺服器；網路擋住直連時會改走 PeerJS 的中繼。公用伺服器沒有服務保證，玩的人多了可以自己架一台，把設定放進 `window.PEER_OPTS`。
 
 ## 常調的數值
 

@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>燭影對飲</title>
-<meta name="claude:search" content="雙人拼酒遊戲，可以各用各的手機連線，也可以共用一支手機面對面玩：三個蓋住的酒杯洗亂後輪流選，偷看、出牌、互相騙，碰杯後揭曉要喝幾口。畫面是黑暗二次元風格的中世紀古堡酒館，有燭光、石牆，出牌時會有一雙白手套從黑暗裡伸出來。類似俄羅斯輪盤式的喝酒派對遊戲、卡牌對戰。">
+<meta name="description" content="兩個人的拼酒網頁遊戲。三個蓋住的酒杯，偷看、出牌、互相騙，碰杯後揭曉要喝幾口。各用各的手機，掃一下就坐下，不用帳號。">
+<meta property="og:title" content="燭影對飲">
+<meta property="og:description" content="三個蓋住的酒杯，兩個人，喝到有人認輸為止。">
+<meta property="og:image" content="og.png">
+<meta name="theme-color" content="#0e0909">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="燭影對飲">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&display=swap">
@@ -54,7 +63,10 @@ fieldset{border:0;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-aut
 .tabs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .tabs label:has(:checked){background:var(--blood);border-color:var(--amber);color:#fff}.tabs label:has(:focus-visible){outline:3px solid var(--amber);outline-offset:2px}
 .nm{font-weight:900}.nm input{display:block;width:100%;margin-top:3px;min-height:48px;font-size:16px;font-weight:600;border:1px solid rgb(184 147 74/.5);border-radius:3px;padding:8px 12px;background:var(--stone)}.nm input::placeholder{color:rgb(236 220 188/.6)}
-#tables{display:grid;gap:8px}.tbl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border:1px solid var(--gold);border-radius:3px;background:var(--stone);font-weight:900}
+#tables{display:grid;gap:8px}
+.sit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.sit input{min-height:48px;font:900 20px/1 var(--serif);letter-spacing:.18em;text-transform:uppercase;border:1px solid rgb(184 147 74/.5);border-radius:3px;padding:8px 12px;background:var(--stone)}.sit input::placeholder{font-size:16px;font-weight:600;letter-spacing:0;color:rgb(236 220 188/.6)}.sit button{min-width:84px}
+.invite{display:flex;align-items:center;gap:16px;padding:12px;border:1px solid var(--gold);border-radius:3px;background:var(--stone)}.invite svg{width:min(42vw,170px);flex:none;border-radius:3px}.invite .code{display:block;font-size:clamp(26px,8vw,34px);line-height:1.3;letter-spacing:.1em;color:var(--amber)}
+.note{font-size:14px;opacity:.9}#install{display:grid;gap:4px;padding:12px 14px;border:1px solid rgb(184 147 74/.5);border-radius:3px}#install b{font-weight:900;color:var(--amber)}#install button{justify-self:start;margin-top:4px}.tbl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border:1px solid var(--gold);border-radius:3px;background:var(--stone);font-weight:900}
 #home summary{min-height:44px;display:flex;align-items:center;font-weight:900;cursor:pointer}
 #home summary::before{content:"＋";margin-inline-end:6px}#home details[open] summary::before{content:"－"}
 .how{display:grid;gap:8px;padding-inline-start:1.3em}
@@ -113,7 +125,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-aut
         <li>沒有輪數限制，認輸的人輸。也可以從選單結帳，比誰喝得多。</li>
       </ol><dl class="deck" id="deck"></dl></div>
     </details>
-    <div data-m="net" class="share"><p>要跟朋友連線：從這裡用 email 邀請他，他登入 Claude 打開就能坐下。公開連結的訪客連不上。</p><claude-share></claude-share></div>
+    <div id="install" class="note" hidden><b>放到主畫面，像 app 一樣開</b><span></span><button type="button" hidden>安裝</button></div>
+    <p class="note">未成年請喝無酒精的。喝了酒就別開車。</p>
   </form>
 </main>
 
@@ -286,8 +299,9 @@ dialog .btns{margin-bottom:16px}dialog .btns button{flex:1 1 40%}
   <div class="btns"><button type="button" class="go" id="back">繼續</button><button type="button" id="snd"></button><button type="button" id="check">今晚到這裡</button><button type="button" id="quit">回首頁</button></div>
   <div id="dlgHow"></div>
 </dialog>
-
-<script id="core">
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
 // 規則引擎：純資料，不碰畫面。S 可以直接存成 JSON。單位是「口」，半杯＝5 口，一整杯＝10 口。
 const Core=(()=>{
 const D={ // 名稱、口數、顏色。water 喝的是水，不算進酒量
@@ -457,14 +471,77 @@ function view(S,seat){
 return Object.assign(C,{view,D,CUP,CARD,RULE,HAND,start,act,blocked,canAim,canPick,val,water,need,level,cost,name,mult,amount,prize,left});
 })();
 </script>
-
-<script id="net">
+<script>
+/* 網站版的連線：兩支手機用 WebRTC 直接互傳（PeerJS），靠五碼桌號找到對方，不用帳號。
+   對外長得跟 Claude 的 room 一樣（peers / presence / onPeers / onConnection），所以 net.js 只有一套。
+   PeerJS 的公用伺服器只負責牽線，牌局資料不經過它；直連不通時才會走中繼，內容仍是加密的。 */
+const Web=(()=>{
+const W={status:'idle',code:''},PRE='candle-duel-1-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+let peer=null,conn=null,host=false,mine={},theirs=null,seen=0,retry=0,beat=0;const L=[],C=[];
+const fire=()=>L.forEach(f=>f());
+const set=s=>{if(W.status!==s){W.status=s;fire()}};
+const send=o=>{if(conn?.open)try{conn.send(JSON.stringify(o))}catch{}};
+W.newCode=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(n=>ABC[n%ABC.length]).join('');
+W.fixCode=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
+W.room={
+  connected:()=>true,onConnection:f=>{C.push(f);setTimeout(()=>f(true));return()=>{}},onPeers:f=>{L.push(f);setTimeout(f);return()=>{}},
+  peers:()=>[{peer:'me',sameTab:true,kind:'viewer',presence:mine},...(theirs?[{peer:'them',sameTab:false,kind:'viewer',presence:theirs}]:[])],
+  presence:async p=>{mine={...mine};for(const k in p)if(p[k]===null)delete mine[k];else mine[k]=p[k];send({p:mine})}};
+function drop(){const c=conn;conn=null;theirs=null;try{c?.close()}catch{}fire()}
+function hook(c){
+  conn=c;seen=Date.now();
+  c.on('data',t=>{
+    if(c!==conn)return;seen=Date.now();
+    let d;try{d=typeof t==='string'&&t.length<20000?JSON.parse(t):null}catch{}
+    if(d?.full){set('full');W.close(true);return}
+    if(d?.p&&typeof d.p==='object'){theirs=d.p;W.status='linked';fire()}
+  });
+  const open=()=>{if(c!==conn)return;seen=Date.now();send({p:mine})};
+  if(c.open)open();else c.on('open',open);
+  c.on('close',()=>{if(c===conn){drop();later()}});c.on('error',()=>{if(c===conn){drop();later()}});
+}
+function later(ms=1800){clearTimeout(retry);if(W.code)retry=setTimeout(go,ms)}
+// 缺什麼補什麼：沒有 peer 就建、斷了就重連、客人沒連上桌主就再找一次
+function go(){
+  clearTimeout(retry);if(!W.code)return;
+  if(!peer||peer.destroyed){
+    const p=peer=host?new Peer(PRE+W.code,window.PEER_OPTS):new Peer(window.PEER_OPTS);
+    p.on('open',()=>{if(p!==peer)return;if(host){if(!conn)set('ready')}else go()});
+    p.on('disconnected',()=>{if(p===peer)later()});
+    p.on('connection',c=>{
+      if(p!==peer||!host){c.close();return}
+      // 已經有客人在桌上：同一個人重連就換新線，別人就請他離開
+      if(conn?.open&&theirs&&Date.now()-seen<7000&&c.metadata?.id!==theirs.id){c.on('open',()=>{c.send('{"full":1}');setTimeout(()=>c.close(),500)});return}
+      const old=conn;conn=null;try{old?.close()}catch{}hook(c);
+    });
+    p.on('error',e=>{
+      if(p!==peer)return;
+      if(e.type==='peer-unavailable'){drop();set('nohost');later(2500)}
+      else if(e.type==='unavailable-id'){peer=null;p.destroy();set('wait');later(3000)}
+      else{if(!conn)set(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'?'offline':'wait');later(3000)}
+    });
+    return;
+  }
+  if(peer.disconnected){try{peer.reconnect()}catch{peer.destroy()}later(3000);return}
+  if(!host&&peer.open&&!conn){hook(peer.connect(PRE+W.code,{reliable:true,serialization:'raw',metadata:{id:mine.id}}));later(9000)}
+}
+function start(code,h){W.close(true);W.code=code;host=h;W.status='wait';beat=setInterval(()=>{send({h:1});if(conn&&Date.now()-seen>9000){drop();later(200)}else if(!conn&&!host&&peer?.open)go()},2500);go();fire()}
+W.host=code=>start(code,true);
+W.join=code=>start(code,false);
+W.close=keep=>{clearTimeout(retry);clearInterval(beat);W.code='';const c=conn,p=peer;conn=peer=null;theirs=null;try{c?.close()}catch{}try{p?.destroy()}catch{}if(!keep){W.status='idle';fire()}};
+// 手機鎖屏回來時立刻檢查，不等心跳
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!W.code)return;if(conn&&Date.now()-seen>5000)drop();go()});
+addEventListener('online',()=>go());
+return W;
+})();
+</script>
+<script>
 /* 兩支手機連線。開桌的人（host）的手機負責算規則，只把對方看得到的部分傳過去。
    全部走 room 的 presence：只傳「現在的樣子」，漏掉一次也不會壞。
    host：{at:'host',id,nm,to:客人id,st:畫面資料,ev:剛發生的事,ack:處理到第幾個動作}
    guest：{at:'guest',id,nm,to:桌主id,q:第幾個動作,act:{a,x}} */
 const Net=(()=>{
-const N={room:null,state:'wait',role:null,id:'',nm:'',to:null,ack:0,q:0,partner:false,on:{}};
+const N={room:null,state:'wait',role:null,id:'',nm:'',to:null,ack:0,q:0,partner:false,on:{},web:null,want:''}; // web：網站版的連線（src/web.js），在 Claude 上是 null
 const clean=v=>typeof v==='string'?v.slice(0,90).replace(/[<>&"'`\\]/g,''):Array.isArray(v)?v.slice(0,40).map(clean):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,60).map(([k,x])=>[clean(k),clean(x)])):typeof v==='number'?(Number.isFinite(v)?v:0):v===true||v===false?v:null;
 const ses={get:k=>{try{return sessionStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch{}}};
 N.id=ses.get('cx-id')||Math.random().toString(36).slice(2,12);ses.set('cx-id',N.id);
@@ -472,7 +549,9 @@ const tell=p=>N.room?.presence(p).catch(()=>{});
 const others=()=>(N.room?.peers()||[]).filter(p=>!p.sameTab&&p.kind!=='agent'&&p.presence&&typeof p.presence.id==='string');
 N.tables=()=>others().filter(p=>p.presence.at==='host').map(p=>({id:p.presence.id,nm:clean(p.presence.nm)||'無名氏',mine:p.presence.to===N.id,full:!!p.presence.to&&p.presence.to!==N.id}));
 function look(){
+  if(N.web?.status==='full'&&(N.want||N.role==='guest')){N.want='';N.role=null;ses.set('cx-code',null);N.on.full?.();return}
   const ps=others();
+  if(N.want&&!N.role){const t=N.tables()[0];if(t){const nm=N.want;N.want='';if(t.full){N.leave();N.on.full?.()}else N.join(t.id,nm);return}}
   if(N.role==='host'){
     const c=ps.filter(p=>p.presence.at==='guest'&&p.presence.to===N.id);
     let g=c.find(p=>p.presence.id===N.to);
@@ -488,16 +567,21 @@ function look(){
   }
   N.on.change?.();
 }
-N.open=nm=>{Object.assign(N,{role:'host',nm,to:null,ack:0,partner:false});tell({at:'host',id:N.id,nm,to:null,st:null,ev:null,ack:0,q:null,act:null});look()};
+N.open=(nm,code)=>{if(N.web)N.web.host(code||N.web.newCode());Object.assign(N,{role:'host',nm,to:null,ack:0,partner:false});tell({at:'host',id:N.id,nm,to:null,st:null,ev:null,ack:0,q:null,act:null});look()};
 N.join=(to,nm)=>{Object.assign(N,{role:'guest',nm,to,seated:false,partner:false});ses.set('cx-seat',to);tell({at:'guest',id:N.id,nm,to,st:null,ev:null,ack:null,q:null,act:null});look()};
-N.leave=()=>{Object.assign(N,{role:null,to:null,seated:false,partner:false});ses.set('cx-seat',null);tell({at:null,to:null,st:null,ev:null,ack:null,q:null,act:null});N.on.change?.()};
+// 網站版：用桌號找桌子，找到就坐下
+N.sit=(code,nm)=>{N.role=null;N.want=nm||'青席';ses.set('cx-code',code);tell({id:N.id});N.web.join(code)};
+N.lastCode=()=>ses.get('cx-code');
+N.leave=()=>{N.want='';ses.set('cx-code',null);Object.assign(N,{role:null,to:null,seated:false,partner:false});ses.set('cx-seat',null);tell({at:null,to:null,st:null,ev:null,ack:null,q:null,act:null});if(N.web)setTimeout(()=>{if(!N.role&&!N.want)N.web.close()},150);N.on.change?.()};
 N.push=(st,ev)=>tell({to:N.to,st,ev,ack:N.ack});
 N.busy=()=>N.role==='guest'&&N.ack<N.q;
 N.send=(a,x)=>{if(N.busy())return false;N.q=Math.max(N.q+1,Date.now());tell({q:N.q,act:Number.isInteger(x)?{a,x}:{a}});return true};
 N.lastSeat=()=>ses.get('cx-seat');
 N.start=async()=>{
   const late=setTimeout(()=>{if(N.state==='wait'){N.state='none';N.on.change?.()}},15000);
-  let r=null;try{r=await window.claude?.use?.('room')}catch{}
+  let r=null;
+  if(typeof Web!=='undefined'&&window.Peer){N.web=Web;r=Web.room}
+  else try{r=await window.claude?.use?.('room')}catch{}
   clearTimeout(late);
   if(!r){N.state='none';N.on.change?.();return}
   N.room=r;const dead=()=>{N.state='none';N.partner=false;N.on.change?.()};
@@ -508,8 +592,7 @@ N.clean=clean;
 return N;
 })();
 </script>
-
-<script id="hands">
+<script>
 /* 酒保的白手套。手從左邊伸進來，手腕在 x=60，指尖大約 x=200；另一隻手轉 180 度就是。 */
 const Hands=(()=>{
 const L='#0c0709',SH='#8f86a3',HI='#f6f1ea';
@@ -536,7 +619,6 @@ const P={
 return {pose:(n,x='')=>sleeve+P[n](x)};
 })();
 </script>
-
 <script>
 {
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
@@ -736,7 +818,7 @@ function doAct(s,a,x){
 function begin(){S=Core.start({names:conf.names});awake();present({n:++evN,s:0,x:0,k:'begin',all:true})}
 function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}}
 function home(){if(me!==null)Net.leave();me=null;S=null;endCut();save();$('#resume').hidden=true;render()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,S:S?.phase==='over'||me===1?null:S}))}catch{}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,code:me===0&&Net.web?Web.code:undefined,S:S?.phase==='over'||me===1?null:S}))}catch{}}
 
 // 首頁：左手呈上，右手倒酒
 $('#hero').innerHTML=`${vin(.62,{},0,1).replace('<svg ','<svg data-p ').replace(/x="[^"]*" y="[^"]*"/,'x="148" y="196"')}<path d="M243 121Q212 134 210 250" stroke="#c21f3a" stroke-width="6" fill="none" stroke-linecap="round"/>${at(Hands.pose('open'),-62,214,-4)}<g transform="translate(368 40) rotate(152)">${Hands.pose('grip','<path d="M128 150V58Q128 44 138 36V-14H154V36Q164 44 164 58V150Z" fill="#1c3326" stroke="#0c0709" stroke-width="2.500"/><path d="M128 150V58Q128 44 138 36V-14H143V38Q135 48 135 60V150Z" fill="#3f6b4c"/><path d="M129 84H163V130H129Z" fill="#cdb98f"/><path d="M136-14H156V-4H136Z" fill="#9c1a30"/>')}</g>${flame(291,289,.95)}${flame(320,315,.65)}${flame(349,307,.7)}${flame(375,283,.95)}`;
@@ -768,12 +850,30 @@ const mode=()=>$('[name=mode]:checked').value,myName=()=>$('#nm').value.trim();
 function lobby(){
   const net=mode()==='net';$$('[data-m]').forEach(e=>e.hidden=e.dataset.m!==mode());if(!net||S)return;
   const host=Net.role==='host',guest=Net.role==='guest',ts=Net.tables(),el=$('#tables');
-  $('#open').hidden=host||guest;$('#open').disabled=Net.state!=='on';$('#nm').disabled=host||guest;
+  $('#open').hidden=host||guest||!!Net.want;$('#open').disabled=Net.state!=='on';$('#nm').disabled=host||guest||!!Net.want;
+  if(Net.web){lobbyWeb(el,host);return}
   el.innerHTML=Net.state==='none'?'<p>這裡連不上線。兩個人都要登入 Claude，而且對方要用你分享的邀請打開這一頁。現在可以先用同一支手機玩。</p>'
     :Net.state==='wait'?'<p>連線中…</p>'
     :host?`<p>桌子開好了。請對方在自己的手機打開這一頁，會看到「${esc(Net.nm)}的桌子」，按坐下就開始。</p><div class="btns">${btn('收桌','close')}</div>`
     :guest?`<p>正在坐下…</p><div class="btns">${btn('算了','close')}</div>`
     :ts.length?ts.map(t=>`<div class="tbl"><span>${esc(t.nm)}的桌子</span>${t.full?'<small>已經滿了</small>':`<button type="button" class="go" data-sit="${esc(t.id)}">${t.mine?'回到桌上':'坐下'}</button>`}</div>`).join(''):'<p>還沒有人開桌。你先開，或等對方開好會出現在這裡。</p>';
+}
+// 網站版的大廳：桌號、QR code、連結
+let shown='';
+const invited=()=>{const c=Web.fixCode(location.hash.slice(1));return c.length===5?c:''},link=()=>location.href.split('#')[0]+'#'+Web.code;
+function lobbyWeb(el,host){
+  const st=Web.status,key=[host,Net.role,!!Net.want,st,Web.code,invited()].join();if(key===shown)return;shown=key;
+  if(host){
+    if(st==='wait'||st==='offline'){el.innerHTML=`<p>${st==='wait'?'正在開桌…':'連不上網路，正在重試…'}</p><div class="btns">${btn('收桌','close')}</div>`;return}
+    const q=qrcode(0,'M');q.addData(link());q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
+    el.innerHTML=`<div class="invite"><svg viewBox="-3 -3 ${n+6} ${n+6}" role="img" aria-label="邀請用的 QR code" shape-rendering="crispEdges"><path d="M-3-3h${n+6}v${n+6}h-${n+6}z" fill="#f6ead0"/><path d="${d}" fill="#1d1110"/></svg><div><p>請對方掃描，或輸入桌號</p><b class="code">${Web.code}</b></div></div><div class="btns">${btn(navigator.share?'傳連結給他':'複製連結','share','',1)}${btn('收桌','close')}</div>`;
+  }else if(Net.want||Net.role==='guest'){
+    el.innerHTML=`<p>${st==='nohost'?`找不到 ${Web.code} 這一桌。桌主開桌了嗎？找到就會自動坐下。`:st==='offline'?'連不上網路，正在重試…':'正在坐下…'}</p><div class="btns">${btn('算了','close')}</div>`;
+  }else{
+    const c=invited();
+    el.innerHTML=`${st==='full'?'<p>這桌已經有兩個人了。</p>':c?`<p>有人邀你上桌，填好名字就坐下吧。</p>`:''}<div class="sit"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="桌號" placeholder="輸入桌號" value="${c}"><button type="button" data-a="sit"${c?' class="go"':''}>坐下</button></div>`;
+  }
+  $('#open').classList.toggle('go',!invited());
 }
 let gone=0;
 function lost(){const off=S&&me!==null&&!Net.partner;clearTimeout(gone);if(!off){$('#lost').hidden=true;return}gone=setTimeout(()=>{$('#lost span').textContent=`${Core.name(S,1-me)}離線了，等他回來`;$('#lost').hidden=false},2500)}
@@ -791,12 +891,16 @@ Net.on={
     const first=me!==1;me=1;S=st;if(first){awake();stage=built='';seen=ev.k==='begin'?-1:ev.n}
     try{if(ev.n!==seen){seen=ev.n;present(ev)}else render()}catch(e){console.error(e)}
   },
-  full(){$('#tables').innerHTML='<p>這桌剛好被別人坐走了。</p>'}};
+  full(){if(Net.web){Web.status='full';shown='';lobby();return}$('#tables').innerHTML='<p>這桌剛好被別人坐走了。</p>'}};
 $('#setup').addEventListener('change',e=>{if(e.target.name==='mode')lobby()});
-$('#open').onclick=()=>{conf={...conf,me:myName()};me=0;save();me=null;Net.open(myName()||'紅席')};
-$('#tables').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='close')Net.leave();else if(b.dataset.sit){conf={...conf,me:myName()};save();Net.join(b.dataset.sit,myName()||'青席')}});
+$('#open').onclick=()=>{conf={...conf,me:myName()};me=0;save();me=null;shown='';Net.open(myName()||'紅席')};
+$('#tables').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='close'){shown='';Net.leave()}
+  else if(b.dataset.a==='share'){const t={title:'燭影對飲',text:`${Net.nm}找你喝一杯，桌號 ${Web.code}`,url:link()};if(navigator.share)navigator.share(t).catch(()=>{});else navigator.clipboard.writeText(t.url).then(()=>b.textContent='複製好了').catch(()=>b.textContent=t.url)}
+  else if(b.dataset.a==='sit'){const c=Web.fixCode($('#code').value);if(c.length!==5){$('#code').focus();return}conf={...conf,me:myName()};save();shown='';Net.sit(c,myName()||'青席')}
+  else if(b.dataset.sit){conf={...conf,me:myName()};save();Net.join(b.dataset.sit,myName()||'青席')}});
 $('#setup').addEventListener('submit',e=>{e.preventDefault();
-  if(mode()==='net'){if(!$('#open').hidden&&!$('#open').disabled)$('#open').click();return}
+  if(mode()==='net'){if(document.activeElement?.id==='code'||Net.web&&invited()){$('#tables [data-a=sit]')?.click();return}
+    if(!$('#open').hidden&&!$('#open').disabled)$('#open').click();return}
   const n=[$('#n0').value.trim(),$('#n1').value.trim()],names=n.map((t,i)=>{const a=t.split(/[、,，;；]+/).map(x=>x.trim()).filter(Boolean);return a.length?a:[['紅席'],['青席']][i]});
   if(Net.role)Net.leave();me=null;conf={...conf,v:4,n,names};begin()});
 $('#dlgHow').append($('#how').cloneNode(true));$$('#dlgHow [id]').forEach(e=>e.removeAttribute('id'));
@@ -812,15 +916,29 @@ function boot(d){
   const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
   const live=!!d?.conf,old=live?d:read(KEY)||read('wineworm-v3')||read('wineworm-v2')||read('wineworm-v1'),c=old?.conf;
   if(c){mute=!!old.mute;$('#n0').value=c.n?.[0]||'';$('#n1').value=c.n?.[1]||'';$('#nm').value=c.me||c.n?.[0]||'';
-    const back=()=>{S=old.S;evN=Date.now()%1e9;if(old.me===0){me=0;Net.open(S.names[0][0])}render()};
+    const back=()=>{S=old.S;evN=Date.now()%1e9;if(old.me===0){me=0;Net.open(S.names[0][0],old.code)}render()};
     if(old.S?.v===4){conf=c;if(live)back();else{$('#resume').hidden=false;$('#resume').onclick=back}}}
-  render();lobby();
+  render();
+  Net.start();lobby();
+  if(Net.web){const c=Net.lastCode();if(c&&!S)Net.sit(c,myName()||'青席');addEventListener('hashchange',()=>{shown='';lobby()});return}
   const seat=Net.lastSeat();if(seat&&!S){const go=Net.on.change;Net.on.change=()=>{go();if(Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=go;Net.join(seat,myName()||'青席')}}}
-  Net.start();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({conf,mute,S:me===1?null:S,me:me===0?0:null}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+}
+</script>
+<script>
+/* 只有網站版才有：離線快取，和「放到主畫面」的提示 */
+{
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+const box=document.querySelector('#install'),say=box.querySelector('span'),go=box.querySelector('button');
+const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(!app){
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)){say.textContent='在 Safari 按分享，再選「加入主畫面」。';box.hidden=false}
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();say.textContent='不用商店，也不佔什麼空間。';box.hidden=go.hidden=false;go.onclick=()=>e.prompt()});
+  addEventListener('appinstalled',()=>box.hidden=true);
+}
 }
 </script>
 </body>

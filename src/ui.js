@@ -196,7 +196,7 @@ function doAct(s,a,x){
 function begin(){S=Core.start({names:conf.names});awake();present({n:++evN,s:0,x:0,k:'begin',all:true})}
 function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}}
 function home(){if(me!==null)Net.leave();me=null;S=null;endCut();save();$('#resume').hidden=true;render()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,S:S?.phase==='over'||me===1?null:S}))}catch{}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,code:me===0&&Net.web?Web.code:undefined,S:S?.phase==='over'||me===1?null:S}))}catch{}}
 
 // 首頁：左手呈上，右手倒酒
 $('#hero').innerHTML=`${vin(.62,{},0,1).replace('<svg ','<svg data-p ').replace(/x="[^"]*" y="[^"]*"/,'x="148" y="196"')}<path d="M243 121Q212 134 210 250" stroke="#c21f3a" stroke-width="6" fill="none" stroke-linecap="round"/>${at(Hands.pose('open'),-62,214,-4)}<g transform="translate(368 40) rotate(152)">${Hands.pose('grip','<path d="M128 150V58Q128 44 138 36V-14H154V36Q164 44 164 58V150Z" fill="#1c3326" stroke="#0c0709" stroke-width="2.500"/><path d="M128 150V58Q128 44 138 36V-14H143V38Q135 48 135 60V150Z" fill="#3f6b4c"/><path d="M129 84H163V130H129Z" fill="#cdb98f"/><path d="M136-14H156V-4H136Z" fill="#9c1a30"/>')}</g>${flame(291,289,.95)}${flame(320,315,.65)}${flame(349,307,.7)}${flame(375,283,.95)}`;
@@ -228,12 +228,30 @@ const mode=()=>$('[name=mode]:checked').value,myName=()=>$('#nm').value.trim();
 function lobby(){
   const net=mode()==='net';$$('[data-m]').forEach(e=>e.hidden=e.dataset.m!==mode());if(!net||S)return;
   const host=Net.role==='host',guest=Net.role==='guest',ts=Net.tables(),el=$('#tables');
-  $('#open').hidden=host||guest;$('#open').disabled=Net.state!=='on';$('#nm').disabled=host||guest;
+  $('#open').hidden=host||guest||!!Net.want;$('#open').disabled=Net.state!=='on';$('#nm').disabled=host||guest||!!Net.want;
+  if(Net.web){lobbyWeb(el,host);return}
   el.innerHTML=Net.state==='none'?'<p>這裡連不上線。兩個人都要登入 Claude，而且對方要用你分享的邀請打開這一頁。現在可以先用同一支手機玩。</p>'
     :Net.state==='wait'?'<p>連線中…</p>'
     :host?`<p>桌子開好了。請對方在自己的手機打開這一頁，會看到「${esc(Net.nm)}的桌子」，按坐下就開始。</p><div class="btns">${btn('收桌','close')}</div>`
     :guest?`<p>正在坐下…</p><div class="btns">${btn('算了','close')}</div>`
     :ts.length?ts.map(t=>`<div class="tbl"><span>${esc(t.nm)}的桌子</span>${t.full?'<small>已經滿了</small>':`<button type="button" class="go" data-sit="${esc(t.id)}">${t.mine?'回到桌上':'坐下'}</button>`}</div>`).join(''):'<p>還沒有人開桌。你先開，或等對方開好會出現在這裡。</p>';
+}
+// 網站版的大廳：桌號、QR code、連結
+let shown='';
+const invited=()=>{const c=Web.fixCode(location.hash.slice(1));return c.length===5?c:''},link=()=>location.href.split('#')[0]+'#'+Web.code;
+function lobbyWeb(el,host){
+  const st=Web.status,key=[host,Net.role,!!Net.want,st,Web.code,invited()].join();if(key===shown)return;shown=key;
+  if(host){
+    if(st==='wait'||st==='offline'){el.innerHTML=`<p>${st==='wait'?'正在開桌…':'連不上網路，正在重試…'}</p><div class="btns">${btn('收桌','close')}</div>`;return}
+    const q=qrcode(0,'M');q.addData(link());q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
+    el.innerHTML=`<div class="invite"><svg viewBox="-3 -3 ${n+6} ${n+6}" role="img" aria-label="邀請用的 QR code" shape-rendering="crispEdges"><path d="M-3-3h${n+6}v${n+6}h-${n+6}z" fill="#f6ead0"/><path d="${d}" fill="#1d1110"/></svg><div><p>請對方掃描，或輸入桌號</p><b class="code">${Web.code}</b></div></div><div class="btns">${btn(navigator.share?'傳連結給他':'複製連結','share','',1)}${btn('收桌','close')}</div>`;
+  }else if(Net.want||Net.role==='guest'){
+    el.innerHTML=`<p>${st==='nohost'?`找不到 ${Web.code} 這一桌。桌主開桌了嗎？找到就會自動坐下。`:st==='offline'?'連不上網路，正在重試…':'正在坐下…'}</p><div class="btns">${btn('算了','close')}</div>`;
+  }else{
+    const c=invited();
+    el.innerHTML=`${st==='full'?'<p>這桌已經有兩個人了。</p>':c?`<p>有人邀你上桌，填好名字就坐下吧。</p>`:''}<div class="sit"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="桌號" placeholder="輸入桌號" value="${c}"><button type="button" data-a="sit"${c?' class="go"':''}>坐下</button></div>`;
+  }
+  $('#open').classList.toggle('go',!invited());
 }
 let gone=0;
 function lost(){const off=S&&me!==null&&!Net.partner;clearTimeout(gone);if(!off){$('#lost').hidden=true;return}gone=setTimeout(()=>{$('#lost span').textContent=`${Core.name(S,1-me)}離線了，等他回來`;$('#lost').hidden=false},2500)}
@@ -251,12 +269,16 @@ Net.on={
     const first=me!==1;me=1;S=st;if(first){awake();stage=built='';seen=ev.k==='begin'?-1:ev.n}
     try{if(ev.n!==seen){seen=ev.n;present(ev)}else render()}catch(e){console.error(e)}
   },
-  full(){$('#tables').innerHTML='<p>這桌剛好被別人坐走了。</p>'}};
+  full(){if(Net.web){Web.status='full';shown='';lobby();return}$('#tables').innerHTML='<p>這桌剛好被別人坐走了。</p>'}};
 $('#setup').addEventListener('change',e=>{if(e.target.name==='mode')lobby()});
-$('#open').onclick=()=>{conf={...conf,me:myName()};me=0;save();me=null;Net.open(myName()||'紅席')};
-$('#tables').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='close')Net.leave();else if(b.dataset.sit){conf={...conf,me:myName()};save();Net.join(b.dataset.sit,myName()||'青席')}});
+$('#open').onclick=()=>{conf={...conf,me:myName()};me=0;save();me=null;shown='';Net.open(myName()||'紅席')};
+$('#tables').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='close'){shown='';Net.leave()}
+  else if(b.dataset.a==='share'){const t={title:'燭影對飲',text:`${Net.nm}找你喝一杯，桌號 ${Web.code}`,url:link()};if(navigator.share)navigator.share(t).catch(()=>{});else navigator.clipboard.writeText(t.url).then(()=>b.textContent='複製好了').catch(()=>b.textContent=t.url)}
+  else if(b.dataset.a==='sit'){const c=Web.fixCode($('#code').value);if(c.length!==5){$('#code').focus();return}conf={...conf,me:myName()};save();shown='';Net.sit(c,myName()||'青席')}
+  else if(b.dataset.sit){conf={...conf,me:myName()};save();Net.join(b.dataset.sit,myName()||'青席')}});
 $('#setup').addEventListener('submit',e=>{e.preventDefault();
-  if(mode()==='net'){if(!$('#open').hidden&&!$('#open').disabled)$('#open').click();return}
+  if(mode()==='net'){if(document.activeElement?.id==='code'||Net.web&&invited()){$('#tables [data-a=sit]')?.click();return}
+    if(!$('#open').hidden&&!$('#open').disabled)$('#open').click();return}
   const n=[$('#n0').value.trim(),$('#n1').value.trim()],names=n.map((t,i)=>{const a=t.split(/[、,，;；]+/).map(x=>x.trim()).filter(Boolean);return a.length?a:[['紅席'],['青席']][i]});
   if(Net.role)Net.leave();me=null;conf={...conf,v:4,n,names};begin()});
 $('#dlgHow').append($('#how').cloneNode(true));$$('#dlgHow [id]').forEach(e=>e.removeAttribute('id'));
@@ -272,11 +294,12 @@ function boot(d){
   const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
   const live=!!d?.conf,old=live?d:read(KEY)||read('wineworm-v3')||read('wineworm-v2')||read('wineworm-v1'),c=old?.conf;
   if(c){mute=!!old.mute;$('#n0').value=c.n?.[0]||'';$('#n1').value=c.n?.[1]||'';$('#nm').value=c.me||c.n?.[0]||'';
-    const back=()=>{S=old.S;evN=Date.now()%1e9;if(old.me===0){me=0;Net.open(S.names[0][0])}render()};
+    const back=()=>{S=old.S;evN=Date.now()%1e9;if(old.me===0){me=0;Net.open(S.names[0][0],old.code)}render()};
     if(old.S?.v===4){conf=c;if(live)back();else{$('#resume').hidden=false;$('#resume').onclick=back}}}
-  render();lobby();
+  render();
+  Net.start();lobby();
+  if(Net.web){const c=Net.lastCode();if(c&&!S)Net.sit(c,myName()||'青席');addEventListener('hashchange',()=>{shown='';lobby()});return}
   const seat=Net.lastSeat();if(seat&&!S){const go=Net.on.change;Net.on.change=()=>{go();if(Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=go;Net.join(seat,myName()||'青席')}}}
-  Net.start();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({conf,mute,S:me===1?null:S,me:me===0?0:null}));

@@ -1,4 +1,4 @@
-"""兩支手機連線的端對端測試：開兩個分頁，用 mock_room.js 假裝連線，隨機打到有人認輸。
+"""Claude artifact 版的連線測試：開兩個分頁，用 mock_room.js 假裝 Claude 的 room，隨機打到有人認輸。
 
 需要：pip install playwright，並安裝 Chromium（playwright install chromium）。
 用法：python3 tests/two_phones.py
@@ -7,32 +7,20 @@
 import asyncio
 import os
 import random
+import sys
 from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+sys.path.insert(0, str(Path(__file__).parent))
+from tap import TAP  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-PAGE = (ROOT / "index.html").as_uri()
+PAGE = (ROOT / "dist" / "claude.html").as_uri()
 MOCK = str(ROOT / "tests" / "mock_room.js")
 
 # 客人那個分頁不共用 localStorage，才像真的兩支手機
 NO_STORAGE = "Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem(){},removeItem(){}}})"
-
-# 隨機按一個現在能按的東西
-TAP = """(giveUp) => {
-  const cut = document.querySelector('#cut'), scene = document.querySelector('#scene');
-  if (!cut.hidden) { cut.click(); return 'skip'; }
-  if (!scene.hidden && /clink|show/.test(scene.className)) { scene.click(); return 'skip'; }
-  if (!scene.hidden && scene.className === 'end') return 'over';
-  const root = scene.hidden ? '.half:not(.top)' : '#scene .sc:not(.top)';
-  const never = ['again', 'home', 'unsel', 'cancel', ...(giveUp ? [] : ['give'])];
-  const list = [...document.querySelectorAll(`.cup.can, ${root} [data-a]`)].filter(e =>
-    e.offsetParent !== null && !e.disabled && !(!scene.hidden && e.closest('.cup')) &&
-    !never.includes(e.dataset.a) && !e.classList.contains('off') && !/^等/.test(e.textContent));
-  if (!list.length) return 'none';
-  list[Math.floor(Math.random() * list.length)].click();
-  return 'tap';
-}"""
 
 
 async def main():

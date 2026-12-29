@@ -1,13 +1,57 @@
 #!/usr/bin/env python3
-"""把 src/ 組成單一檔案 index.html。用法：python3 build.py"""
+"""把 src/ 組成兩份成品。用法：python3 build.py
+
+docs/             網站（GitHub Pages 用）。用桌號和 QR code 連線，不用帳號
+dist/claude.html  放在 Claude artifact 上的單一檔案，用 Claude 的 room 連線
+"""
+import hashlib
+import json
+import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-SRC = ROOT / "src"
+SRC, DOCS, DIST = ROOT / "src", ROOT / "docs", ROOT / "dist"
 
-parts = [(SRC / "page.html").read_text(encoding="utf-8")]
-for name in ("core", "net", "hands", "ui"):
-    tag = f'<script id="{name}">' if name != "ui" else "<script>"
-    parts.append(f"{tag}\n{(SRC / f'{name}.js').read_text(encoding='utf-8')}</script>\n")
-(ROOT / "index.html").write_text("\n".join(parts) + "</body>\n</html>\n", encoding="utf-8")
-print("index.html", (ROOT / "index.html").stat().st_size, "bytes")
+
+def read(name):
+    return (SRC / name).read_text(encoding="utf-8")
+
+
+def page(keep):
+    """只留下 keep（site 或 claude）那一份的區塊"""
+    drop = "claude" if keep == "site" else "site"
+    html = re.sub(rf"<!--{drop}-->.*?<!--/{drop}-->\n", "", read("page.html"), flags=re.S)
+    return re.sub(rf"<!--/?{keep}-->\n", "", html)
+
+
+def scripts(names):
+    return "\n".join(f"<script>\n{read(n + '.js')}</script>" for n in names)
+
+
+DOCS.mkdir(exist_ok=True)
+DIST.mkdir(exist_ok=True)
+
+claude = page("claude") + scripts(["core", "net", "hands", "ui"]) + "\n</body>\n</html>\n"
+(DIST / "claude.html").write_text(claude, encoding="utf-8")
+
+vendor = '<script src="vendor/peerjs.min.js"></script>\n<script src="vendor/qrcode.js"></script>\n'
+site = page("site") + vendor + scripts(["core", "web", "net", "hands", "ui", "site"]) + "\n</body>\n</html>\n"
+(DOCS / "index.html").write_text(site, encoding="utf-8")
+shutil.copytree(ROOT / "vendor", DOCS / "vendor", dirs_exist_ok=True)
+for f in (ROOT / "assets").glob("*.png"):
+    shutil.copy(f, DOCS / f.name)
+(DOCS / "manifest.webmanifest").write_text(json.dumps({
+    "name": "燭影對飲", "short_name": "燭影對飲", "description": "兩個人的拼酒遊戲",
+    "lang": "zh-Hant", "start_url": "./", "scope": "./", "display": "standalone",
+    "orientation": "portrait", "background_color": "#0e0909", "theme_color": "#0e0909",
+    "icons": [
+        {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+        {"src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+build = hashlib.sha256(site.encode()).hexdigest()[:10]
+(DOCS / "sw.js").write_text(read("sw.js").replace("candle-duel-BUILD", "candle-duel-" + build), encoding="utf-8")
+(DOCS / ".nojekyll").write_text("")
+print("docs/index.html", len(site.encode()), "bytes；dist/claude.html", len(claude.encode()), "bytes")
