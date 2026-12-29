@@ -2,7 +2,7 @@
 const Core=(()=>{
 const D={ // 名稱、口數、顏色。water 喝的是水，不算進酒量
   water:['水',0,'#2f86c9'],s1:['1 口',1,'#b87410'],s3:['3 口',3,'#c0562e'],s5:['半杯',5,'#d11f55'],s10:['一整杯',10,'#5b1fb0']};
-const CUP=['日杯','月杯','星杯'];
+const CUP=['左邊','中間','右邊']; // 三個杯子長得一樣，只用位置分。訊息裡寫 {0}{1}{2}，畫面再換成讀的人看到的左右
 // lv：醉酒度（＝喝過幾口）到多少才能出。之後每多 12 口升一級，最高 4 級。go:1 表示用完直接選杯
 const CARD={
   look:{n:'聞一聞',lv:1,aim:1,t:l=>'偷看一杯'+(l>1?`，${[0,0,30,60,90][l]}% 機率多看一杯`:'')},
@@ -15,46 +15,53 @@ const CARD={
   dbl:{n:'加倍',lv:10,aim:1,t:l=>`選一杯，變成 ${l+1} 倍`},
   bell:{n:'連灌',lv:10,go:1,t:l=>'剩下那杯也灌給對方，'+(l>3?'必定成功':`${[0,50,30,10][l]}% 機率失敗`)},
   kiss:{n:'吐給你',lv:16,go:1,t:()=>'這輪你該喝的酒全算對方的，之後手牌清空'}};
-const RULE={
+const RULE={ // 詭計。第二次起，新的和上一條會同時生效
   x2:{n:'雙倍',t:'喝的量和硬幣都 ×2，下次更快改規矩'},
   x3:{n:'三倍',t:'喝的量和硬幣都 ×3，下一輪馬上再改'},
-  water:{n:'摻水',t:'每輪混進一杯水'},
   spirit:{n:'上烈的',t:'每輪混進一整杯'},
   fight:{n:'只剩烈酒',t:'三杯全是半杯以上'},
-  arm:{n:'不是水就是火',t:'只剩水和一整杯'},
+  arm:{n:'不是水就是火',t:'一杯水，兩杯一整杯'},
+  blind:{n:'蒙眼',t:'不公布這輪有哪三種酒'},
+  curse:{n:'詛咒',t:'三杯裡有一杯暗中加倍，喝了才知道'},
   decree:{n:'以酒解酒',t:'兩邊互抵，喝多的人只喝差額'},
   chaos:{n:'手牌大亂',t:'兩人的手牌馬上全部換掉'},
-  fog:{n:'腦袋發昏',t:'出牌門檻 +10'},
+  fog:{n:'腦袋發昏',t:'出牌門檻 +20'},
   limit:{n:'一輪一張',t:'每人每輪只能出一張牌'},
-  hang:{n:'宿醉',t:'兩人各廢一張牌，兩輪內多喝 1 口'},
-  tax:{n:'出牌要錢',t:'每出一張牌付 1 枚硬幣'}};
+  slip:{n:'手滑',t:'出牌有三成機率失敗，牌也沒了'},
+  hang:{n:'宿醉',t:'兩人各廢一張牌，三輪內多喝 2 口'},
+  tax:{n:'出牌要錢',t:'每出一張牌付 2 枚硬幣'}};
+// 不能同時出現的組合
+const CLASH=[['x2','x3'],['fight','arm'],['spirit','arm']];
 const HAND=4;
 const C={rnd:Math.random};
 const any=a=>a[Math.floor(C.rnd()*a.length)],hit=p=>C.rnd()*100<p;
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(C.rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const mult=S=>S.rule==='x2'?2:S.rule==='x3'?3:1;
-const val=(S,c)=>D[c.k][1]*c.m*mult(S);
-const water=(S,c)=>c.k==='water'?Math.min(10,3*c.m*mult(S)):0; // 水喝幾口
+const has=(S,r)=>S.rules.includes(r);
+const mult=S=>has(S,'x2')?2:has(S,'x3')?3:1;
+const val=(S,c)=>D[c.k][1]*c.m*(c.x||1)*mult(S); // x：被詛咒的那杯是 2
+const water=(S,c)=>c.k==='water'?Math.min(10,3*c.m*(c.x||1)*mult(S)):0; // 水喝幾口
 const amount=v=>v<=0?'不用喝':v>=10?'一整杯':v===5?'半杯':v>5?`半杯加 ${v-5} 口`:`${v} 口`;
 const free=S=>S.cups.filter(c=>!c.gone&&c.by===null).length;
 const want=p=>p.skip?0:p.both?2:1,left=p=>Math.max(0,want(p)-p.cups.length),pending=S=>left(S.p[0])+left(S.p[1]);
 const name=(S,i)=>S.names[i][(Math.max(1,S.round)-1)%S.names[i].length];
-const need=(S,c)=>CARD[c].lv+(S.rule==='fog'?10:0);
+const need=(S,c)=>CARD[c].lv+(has(S,'fog')?20:0);
 const level=(S,s,c)=>c==='kiss'?1:Math.max(1,Math.min(4,1+Math.floor((S.p[s].lvl-need(S,c))/12)));
-const cost=(S,n)=>n*mult(S);
+const cost=(S,n)=>n*mult(S),swapCost=(S,s)=>cost(S,2+S.p[s].swaps); // 換掉詭計一次比一次貴
 const anyCard=()=>any(['look','look','look','both','both','ice','ice','spill','flip','wash','liver','dbl','dbl','bell','kiss']);
 const say=(S,by,me,you)=>{S.note={by,me,you}};
 
 function start({names}){
-  const S={v:4,names,round:0,first:C.rnd()<.5?0:1,turn:0,phase:'pick',cups:[],rule:null,offer:null,prog:0,free:true,fresh:true,extra:null,flow:null,note:null,res:null,loser:null,gave:false,
-    p:[0,1].map(()=>({lvl:0,water:0,coins:3,hand:['look','both','ice'],buff:[]}))};
+  const S={v:5,names,round:0,first:C.rnd()<.5?0:1,turn:0,phase:'pick',cups:[],rules:[],tricks:0,offer:null,prog:0,free:true,fresh:true,extra:null,flow:null,note:null,res:null,loser:null,gave:false,
+    p:[0,1].map(()=>({lvl:0,water:0,coins:3,swaps:0,hand:['look','both','ice'],buff:[]}))};
   return newRound(S);
 }
 function deal(S){
   const r=C.rnd();
-  const ks=S.rule==='fight'?['s5','s5','s10']:S.rule==='arm'?any([['water','water','s10'],['water','s10','s10']]):r<.4?['s1','s3','s5']:r<.55?['s1','s1','s5']:r<.7?['s3','s3','s5']:r<.85?['s1','s5','s5']:r<.95?['s1','s3','s10']:['s3','s5','s10'];
-  if(S.rule==='water'||S.rule!=='fight'&&S.rule!=='arm'&&hit(Math.min(65,25+Math.floor(Math.max(S.p[0].lvl,S.p[1].lvl)/10)*8)))ks[1]='water';if(S.rule==='spirit')ks[1]='s10';
+  const ks=has(S,'fight')?['s5','s5','s10']:has(S,'arm')?['water','s10','s10']:r<.4?['s1','s3','s5']:r<.55?['s1','s1','s5']:r<.7?['s3','s3','s5']:r<.85?['s1','s5','s5']:r<.95?['s1','s3','s10']:['s3','s5','s10'];
+  // 水：平常一成，每喝滿一杯多 3%，最多兩成五
+  if(!has(S,'fight')&&!has(S,'arm')&&hit(Math.min(25,10+Math.floor(Math.max(S.p[0].lvl,S.p[1].lvl)/10)*3)))ks[0]='water';if(has(S,'spirit'))ks[1]='s10';
   S.cups=shuffle([...ks]).map(k=>({k,m:1,by:null,gone:false,open:false}));
+  if(has(S,'curse'))any(S.cups).x=2;
 }
 const prize=S=>{const n=S.cups.reduce((a,c)=>a+D[c.k][1],0);return cost(S,n<=7?1:n<=11?2:3)};
 function newRound(S){
@@ -68,8 +75,8 @@ function blocked(S,s,c){
   if(p.lvl<n)return `醉酒度 ${n} 才能出`;
   if(S.flow||S.phase!=='pick'||S.turn!==s)return '輪到你選杯時才能出';
   if(p.lock)return '這輪該選杯了';
-  if(S.rule==='limit'&&p.played)return '這輪只能出一張';
-  if(S.rule==='tax'&&p.coins<1)return '沒有硬幣付錢';
+  if(has(S,'limit')&&p.played)return '這輪只能出一張';
+  if(has(S,'tax')&&p.coins<2)return '硬幣不夠付錢';
   if(c==='both'&&free(S)<pending(S)+1)return '杯子不夠';
   if(c==='bell'&&(S.extra!==null||free(S)<pending(S)+1))return '沒有多的酒可以灌';
   if(c==='spill'&&free(S)-1<left(S.p[1-s]))return '杯子不夠打翻';
@@ -87,9 +94,10 @@ function advance(S){
   if(S.p.every(p=>p.ready))reveal(S);
 }
 function use(S,s,c,i){
-  const p=S.p[s],o=1-s,nm=name(S,s),l=level(S,s,c),cup=S.cups[i],cn=CUP[i];
+  const p=S.p[s],o=1-s,nm=name(S,s),l=level(S,s,c),cup=S.cups[i],cn=`{${i}}那杯`;
   p.hand.splice(p.hand.indexOf(c),1);p.played++;S.fresh=false;S.flow=null;
-  if(S.rule==='tax')p.coins--;
+  if(has(S,'tax'))p.coins-=2;
+  if(has(S,'slip')&&hit(30)){say(S,s,'手滑，沒發動',`${nm}手滑，沒發動`);return}
   if(CARD[c].go)p.lock=true;
   if(c==='look'){const list=[i],more=S.cups.map((x,j)=>j).filter(j=>j!==i&&!S.cups[j].gone&&!S.cups[j].open);if(l>1&&more.length&&hit([0,0,30,60,90][l]))list.push(any(more));S.flow={type:'peek',by:s,list,seen:false}}
   else if(c==='both'){p.both=true;p.luck=hit([0,0,10,25,50][l]);say(S,s,'選兩杯，都是你的',`${nm}要一次拿兩杯`)}
@@ -106,7 +114,7 @@ function reveal(S){
   S.phase='reveal';S.flow=S.note=null;
   const used=[0,0],raw=S.p.map((p,i)=>{let n=p.cups.reduce((a,i)=>a+val(S,S.cups[i]),0);if(p.both&&p.luck||p.half)n=Math.ceil(n/2);const b=p.buff.reduce((a,x)=>a+x.n,0);if(p.cups.length&&n>0){used[i]=b;n=Math.max(0,n+b)}return n});
   let got=[...raw];
-  if(S.rule==='decree')got=got.map((n,i)=>n-raw[1-i]);
+  if(has(S,'decree'))got=got.map((n,i)=>n-raw[1-i]);
   const mine=[...got];
   S.p.forEach((p,i)=>{if(p.kiss&&mine[i]>0){got[i]-=mine[i];got[1-i]+=mine[i]}});
   S.res=got.map((n,i)=>({b:used[i],n:Math.max(0,Math.min(10,n)),w:Math.min(10,S.p[i].cups.reduce((a,j)=>a+water(S,S.cups[j]),0))}));
@@ -117,11 +125,12 @@ function reveal(S){
     p.ready=false;
   });
 }
-function rollRule(S,not){S.offer=any(Object.keys(RULE).filter(r=>r!==S.rule&&r!==not))}
+const kept=S=>S.tricks?S.rules.slice(-1):[]; // 會留下來一起生效的那條
+function rollRule(S,not){const k=kept(S);S.offer=any(Object.keys(RULE).filter(r=>!S.rules.includes(r)&&r!==not&&!CLASH.some(c=>c.includes(r)&&c.includes(k[0]))))}
 function takeRule(S){
-  const r=S.rule=S.offer;S.prog=r==='x3'?2:0;
+  const r=S.offer;S.rules=[...kept(S),r];S.tricks++;S.prog=r==='x3'?2:0;
   if(r==='chaos')S.p.forEach(p=>p.hand=p.hand.map(anyCard));
-  if(r==='hang')S.p.forEach(p=>{if(p.hand.length)p.hand.splice(Math.floor(C.rnd()*p.hand.length),1);p.buff.push({n:1,t:2})});
+  if(r==='hang')S.p.forEach(p=>{if(p.hand.length)p.hand.splice(Math.floor(C.rnd()*p.hand.length),1);p.buff.push({n:2,t:3})});
   newRound(S);
 }
 function cont(S){
@@ -130,7 +139,7 @@ function cont(S){
 }
 function next(S){
   S.p.forEach(p=>{for(const _ of p.cups)p.hand.push(anyCard());if(p.kiss)p.hand=[]});
-  S.prog+=S.rule==='x2'?2:1;cont(S);
+  S.prog+=has(S,'x2')?2:1;cont(S);
 }
 function act(S,s,type,x){
   const f=S.flow,p=S.p[s];
@@ -141,7 +150,7 @@ function act(S,s,type,x){
     else{if(!canPick(S,x)||S.turn!==s)return false;S.cups[x].by=s;p.cups.push(x);S.fresh=false;if(!left(p))S.note=null;advance(S)}
   }
   else if(type==='seen'&&f?.type==='peek')f.seen=true;
-  else if(type==='peeked'&&f?.type==='peek'){const cn=f.list.map(i=>CUP[i]).join('和');S.flow=null;say(S,s,'看過了，隨你怎麼說',`${name(S,s)}看過${cn}，說的話別全信`)}
+  else if(type==='peeked'&&f?.type==='peek'){const cn=f.list.map(i=>`{${i}}`).join('和')+(f.list.length>1?'兩杯':'那杯');S.flow=null;say(S,s,'看過了，隨你怎麼說',`${name(S,s)}看過${cn}，說的話別全信`)}
   else if(type==='reroll'&&!f&&S.phase==='pick'&&S.turn===s&&S.fresh&&(S.free||p.coins>=cost(S,2))){if(S.free)S.free=false;else p.coins-=cost(S,2);deal(S)}
   else if(type==='ready'&&S.phase==='cheers'&&p.cups.length){p.ready=!p.ready;if(S.p.every(q=>q.ready))reveal(S)}
   else if(type==='next'&&S.phase==='reveal'){
@@ -151,18 +160,18 @@ function act(S,s,type,x){
   else if(type==='stop'&&S.phase!=='over'){const [a,b]=S.p;S.phase='over';S.flow=null;S.gave=false;S.loser=a.lvl===b.lvl?2:a.lvl>b.lvl?0:1}
   else if(type==='toss'&&S.phase==='discard'&&p.hand.length>HAND&&p.hand[x]){p.hand.splice(x,1);cont(S)}
   else if(type==='accept'&&S.phase==='rule'&&S.turn===s)takeRule(S);
-  else if(type==='swap'&&S.phase==='rule'&&S.turn===s&&p.coins>=cost(S,2)){p.coins-=cost(S,2);rollRule(S,S.offer)}
+  else if(type==='swap'&&S.phase==='rule'&&S.turn===s&&p.coins>=swapCost(S,s)){p.coins-=swapCost(S,s);p.swaps++;rollRule(S,S.offer)}
   else return false;
   return true;
 }
 // 傳給另一支手機的畫面：蓋著的杯子和對方手牌都拿掉
 function view(S,seat){
   const v=JSON.parse(JSON.stringify(S)),all=S.phase!=='pick'&&S.phase!=='cheers',f=S.flow;
-  v.menu=S.cups.map(c=>c.k).sort();
-  v.cups.forEach((c,i)=>{if(!all&&!c.gone&&!c.open&&!(f?.type==='peek'&&f.by===seat&&f.list.includes(i)))c.k=null});
+  v.menu=has(S,'blind')&&!all?[]:S.cups.map(c=>c.k).sort();
+  v.cups.forEach((c,i)=>{if(!all&&!c.gone&&!c.open&&!(f?.type==='peek'&&f.by===seat&&f.list.includes(i))){c.k=null;delete c.x}});
   v.p[1-seat].hand=S.p[1-seat].hand.map(()=>null);
   if(!all)v.p[1-seat].luck=false;
   return v;
 }
-return Object.assign(C,{view,D,CUP,CARD,RULE,HAND,start,act,blocked,canAim,canPick,val,water,need,level,cost,name,mult,amount,prize,left});
+return Object.assign(C,{view,D,CUP,CARD,RULE,HAND,start,act,blocked,canAim,canPick,val,water,need,level,cost,swapCost,has,kept,name,mult,amount,prize,left});
 })();

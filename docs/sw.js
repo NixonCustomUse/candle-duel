@@ -1,5 +1,5 @@
 /* 離線也能玩同一支手機的模式。BUILD 由 build.py 換成內容的雜湊，一改版就換新快取。 */
-const CACHE='candle-duel-9ce03e2330',FILES=['./','manifest.webmanifest','icon-192.png','icon-180.png','vendor/peerjs.min.js','vendor/qrcode.js'];
+const CACHE='candle-duel-f291b49d5c',FILES=['./','manifest.webmanifest','icon-192.png','icon-180.png','vendor/peerjs.min.js','vendor/qrcode.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==CACHE&&n!=='candle-duel-fonts').map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

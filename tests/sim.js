@@ -24,7 +24,7 @@ function checkView(S) {
     if (S.phase !== 'pick' && S.phase !== 'cheers') continue;
     v.cups.forEach((c, i) => {
       const peeking = S.flow?.type === 'peek' && S.flow.by === seat && S.flow.list.includes(i);
-      if (c.k && !c.gone && !c.open && !peeking) throw Error('蓋著的杯子外洩');
+      if ((c.k || c.x) && !c.gone && !c.open && !peeking) throw Error('蓋著的杯子外洩');
     });
   }
 }
@@ -54,18 +54,26 @@ function step(S) {
 }
 
 const GAMES = 3000, ROUNDS = 20;
-let drunk = 0, rounds = 0;
+let drunk = 0, rounds = 0, water = 0;
+const byStage = [[0, 0], [0, 0], [0, 0]]; // 第 1–3 輪、4–6 輪、7 輪以後：口數、人次
 for (let g = 0; g < GAMES; g++) {
   const S = Core.start({ names: [['甲'], ['乙']] });
   let n = 0;
   while (S.phase !== 'over') {
     if (++n > 3000) throw Error('卡住了 ' + JSON.stringify(S));
     if (S.phase === 'reveal' && S.round >= ROUNDS) { Core.act(S, any([0, 1]), any(['quit', 'stop'])); continue; }
+    const before = S.phase;
     if (!step(S)) throw Error('動作被拒絕 ' + JSON.stringify(S));
     check(S);
     checkView(S);
+    if (before !== 'reveal' && S.phase === 'reveal') {
+      const b = byStage[S.round <= 3 ? 0 : S.round <= 6 ? 1 : 2];
+      b[0] += S.res[0].n + S.res[1].n; b[1] += 2;
+      if (S.cups.some(c => c.k === 'water')) water++;
+    }
   }
   drunk += S.p[0].lvl + S.p[1].lvl;
   rounds += S.round * 2;
 }
 console.log(`通過：${GAMES} 局，每局 ${ROUNDS} 輪，平均每人每輪 ${(drunk / rounds).toFixed(1)} 口`);
+console.log('第 1–3 輪、4–6 輪、7 輪以後：', byStage.map(b => (b[0] / b[1]).toFixed(1) + ' 口').join('、'), '；有水的回合', (water / (rounds / 2) * 100).toFixed(0) + '%');
