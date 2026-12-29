@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>燭影對飲</title>
+<meta name="claude:search" content="雙人拼酒遊戲，可以各用各的手機連線，也可以共用一支手機面對面玩：三個蓋住的酒杯洗亂後輪流選，偷看、出牌、互相騙，碰杯後揭曉要喝幾口。畫面是黑暗二次元風格的中世紀古堡酒館，有燭光、石牆，出牌時會有一雙白手套從黑暗裡伸出來。類似俄羅斯輪盤式的喝酒派對遊戲、卡牌對戰。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&display=swap">
+<style>
+:root{--pit:#0e0909;--stone:#221917;--amber:#f2b45c;--bone:#ecdcbc;--blood:#9c1a30;--gold:#b8934a;--ink:#1d1110;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;--num:"Grenze Gotisch","Noto Serif TC","Songti TC",serif;
+ --brick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='64'%3E%3Cpath d='M0 1H120M0 33H120M38 1V33M98 1V33M8 33V64M68 33V64' stroke='%23000' stroke-opacity='.42' stroke-width='2.500' fill='none'/%3E%3Cpath d='M0 3.500H36M41 3.500H96M10 35.500H66M71 35.500H120' stroke='%23fff' stroke-opacity='.045' stroke-width='2'/%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--pit);color:var(--bone);font:600 16px/1.5 var(--serif);overflow-x:clip;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,input,summary{font:inherit;color:inherit;touch-action:manipulation}
+button{min-height:44px;border:1px solid var(--gold);border-radius:3px;padding:6px 14px;cursor:pointer;background:rgb(14 9 9/.72);font-weight:900}
+button.go{background:var(--bone);color:var(--ink);border-color:#fff3d6;box-shadow:inset 0 0 0 2px var(--bone),inset 0 0 0 3px var(--gold)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+p,h1,h2,ol,dl,dd{margin:0}
+[hidden]{display:none!important}
+.fl{animation:fl 1.7s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes fl{0%{opacity:1}35%{opacity:.86}60%{opacity:1}100%{opacity:.8}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="bowl"><path d="M16 12L26 112Q27 121 36 122H84Q93 121 94 112L104 12Z"/></clipPath>
+  <linearGradient id="gls" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8f0ec"/><stop offset=".4" stop-color="#82949a"/><stop offset=".75" stop-color="#36444b"/><stop offset="1" stop-color="#93a5a8"/></linearGradient>
+  <linearGradient id="pew" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#c9b48a"/><stop offset=".45" stop-color="#6e6055"/><stop offset="1" stop-color="#2c2422"/></linearGradient>
+  <linearGradient id="au" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f0d08a"/><stop offset=".4" stop-color="#b8934a"/><stop offset="1" stop-color="#59401a"/></linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1a2a3c"/><stop offset="1" stop-color="#4c667c"/></linearGradient>
+  <radialGradient id="warm"><stop stop-color="#ffb65a" stop-opacity=".62"/><stop offset="1" stop-color="#ffb65a" stop-opacity="0"/></radialGradient>
+</defs></svg>
+
+<style>
+#home{min-height:100%}
+#hall{position:relative;height:min(50vh,520px);min-height:300px;overflow:hidden;background:#1a1211}
+#hall>svg{position:absolute;inset:0;width:100%;height:100%}
+#hall h1{position:absolute;z-index:3;left:max(18px,calc(50% - 250px));top:calc(16px + env(safe-area-inset-top));width:2.1em;font:900 clamp(40px,11.500vw,56px)/1.02 var(--serif);color:var(--bone);text-shadow:0 0 22px rgb(242 160 70/.55),0 2px 0 #000}
+#hall .bar{z-index:2;pointer-events:none}
+#plate{position:absolute;z-index:3;inset-inline:0;bottom:0;padding:0 16px 10px;text-align:center;line-height:1.35}
+#plate{font-weight:900;font-size:18px;color:var(--amber)}
+#home form{width:100%;max-width:520px;margin:0 auto;padding:14px 18px calc(24px + env(safe-area-inset-bottom));display:grid;gap:13px}
+fieldset{border:0;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.names label{display:block;text-align:start;background:none;border:0;padding:0}
+.names input{display:block;width:100%;margin-top:3px;min-height:46px;font-size:16px;font-weight:600;border:1px solid rgb(184 147 74/.5);border-radius:3px;padding:8px 12px;background:#3a1218}
+.names label:last-child input{background:#16292d}
+.names input::placeholder{color:rgb(236 220 188/.6)}
+#start,#open{min-height:56px;font-size:22px;width:100%}#open:disabled{opacity:.5}
+.stack{display:grid;gap:13px}
+.tabs label{position:relative;display:grid;place-items:center;min-height:48px;border:1px solid rgb(184 147 74/.5);border-radius:3px;background:var(--stone);font-weight:900;cursor:pointer}
+.tabs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tabs label:has(:checked){background:var(--blood);border-color:var(--amber);color:#fff}.tabs label:has(:focus-visible){outline:3px solid var(--amber);outline-offset:2px}
+.nm{font-weight:900}.nm input{display:block;width:100%;margin-top:3px;min-height:48px;font-size:16px;font-weight:600;border:1px solid rgb(184 147 74/.5);border-radius:3px;padding:8px 12px;background:var(--stone)}.nm input::placeholder{color:rgb(236 220 188/.6)}
+#tables{display:grid;gap:8px}.tbl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border:1px solid var(--gold);border-radius:3px;background:var(--stone);font-weight:900}
+#home summary{min-height:44px;display:flex;align-items:center;font-weight:900;cursor:pointer}
+#home summary::before{content:"＋";margin-inline-end:6px}#home details[open] summary::before{content:"－"}
+.how{display:grid;gap:8px;padding-inline-start:1.3em}
+.deck{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin-top:14px}
+.deck dt{font-weight:900;color:var(--amber)}.deck dd small{font-size:13px;opacity:.85}
+</style>
+<main id="home">
+  <header id="hall">
+    <svg viewBox="0 0 400 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-300 0H700V420H-300Z" fill="#241a18"/>
+      <g stroke="#130c0c" stroke-width="2.500" fill="none"><path d="M-300 60H700M-300 120H700M-300 180H700M-300 240H700M-300 300H700M-40 0V60M60 60V120M150 0V60M250 60V120M360 0V60M20 120V180M130 180V240M390 180V240M260 240V300M40 240V300M340 120V180M480 60V120M560 0V60M-120 60V120M-200 120V180M500 180V240M600 120V180"/></g>
+      <g id="win"><path d="M250 330V120Q252 40 316 6Q380 40 382 120V330Z" fill="#0c0809"/><path d="M260 330V122Q262 50 316 20Q370 50 372 122V330Z" fill="url(#sky)"/><path d="M260 250l18-22 10 14 14-40 8 0 0-14 8 14 0 34 14-22 16 26 12-12 12 18V330H260Z" fill="#101a26"/><path d="M312 20h8V330h-8zM260 150h112v7H260zM286 44q6 60 26 106M346 44q-6 60-26 106" stroke="#0c0809" stroke-width="5" fill="#0c0809"/></g>
+      <circle cx="346" cy="96" r="19" fill="#e9e4cc"/><path d="M346 77a19 19 0 0 0 0 38 24 24 0 0 1 0-38z" fill="#fffbe6"/><use href="#win" x="-330"/><use href="#win" x="330"/>
+      <path d="M118 0h26l-4 170-9 14-9-14z" fill="#5f0f1f"/><path d="M118 0h9l0 172-5-2z" fill="#8c1a30"/><path d="M131 60l6 10-6 14-6-14z" fill="#b8934a"/>
+      <circle cx="96" cy="238" r="130" fill="url(#warm)"/><circle cx="330" cy="250" r="110" fill="url(#warm)"/>
+    </svg>
+    <svg class="bar" viewBox="0 0 400 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-300 340H700V420H-300Z" fill="#2c1912"/><path d="M-300 340H700V350H-300Z" fill="#7a4a28"/><path d="M-300 350H700V354H-300Z" fill="#120a08"/><path d="M-300 380H700M-120 354V420M80 354V420M300 354V420M520 354V420" stroke="#180d09" stroke-width="2"/>
+      <ellipse cx="205" cy="345" rx="80" ry="6" fill="#120a08" opacity=".6"/>
+      <g transform="translate(250 0)"><path d="M30 341v-52h22v52z" fill="#d9c79f"/><path d="M30 341v-52h8v52z" fill="#fff6dd"/><path d="M28 296q4-9 12-8t14 5q1 20-3 20t-3-8-4 2-4 22-5 15-4-16-7-26z" fill="#efe0c0"/><path d="M24 341h34l-4 7H29z" fill="#b8934a"/><path d="M62 341v-26h16v26z" fill="#cdb98f"/></g><g><path d="M340 341v-34h18v34z" fill="#cdb98f"/><path d="M340 341v-34h6v34z" fill="#efe0c0"/><path d="M364 341v-58h22v58z" fill="#b9a67c"/><path d="M364 341v-58h7v58z" fill="#e6d6b0"/></g>
+      <g id="hero"></g>
+    </svg>
+    <h1>燭影對飲</h1>
+    <p id="plate">喝到有人認輸為止</p>
+  </header>
+  <form id="setup">
+    <button type="button" id="resume" class="go" hidden>接著玩上一局</button>
+    <fieldset class="tabs" aria-label="怎麼玩">
+      <label><input type="radio" name="mode" value="net" id="m1" checked>各用各的手機</label>
+      <label><input type="radio" name="mode" value="one" id="m2">同一支手機</label>
+    </fieldset>
+    <div data-m="net" class="stack">
+      <label class="nm">你的名字<input id="nm" maxlength="12" autocomplete="off" placeholder="讓對方認得你"></label>
+      <div id="tables" aria-live="polite"></div>
+      <button type="button" id="open" class="go">開桌</button>
+    </div>
+    <div data-m="one" class="stack" hidden>
+    <fieldset class="names">
+      <label>靠近你這邊<input id="n0" maxlength="30" autocomplete="off" placeholder="紅席"></label>
+      <label>對面<input id="n1" maxlength="30" autocomplete="off" placeholder="青席"></label>
+    </fieldset>
+    <button id="start" class="go" type="submit">入座</button>
+    <p>手機平放在兩人中間，各看各的那半邊。</p>
+    </div>
+    <p>每人倒一杯酒，旁邊再放一杯水。平均一輪喝 3 到 4 口，三輪差不多一杯。</p>
+    <details><summary>規則和卡牌</summary><div id="how">
+      <ol class="how">
+        <li>三杯先公開裡面有什麼，再洗亂蓋住：1 口、3 口、半杯或一整杯。不喜歡這組，先選的人可以換，第一次免費。</li>
+        <li>輪流當先選的人。先選的挑一杯，對方從剩下的挑。兩人都按乾杯，碰杯後揭曉。</li>
+        <li>揭曉多少就喝多少，喝完記得把杯子補滿。一輪最多喝一整杯。</li>
+        <li>揭曉是水就喝 3 口水，不算進醉酒度。喝得越多，水越常出現。</li>
+        <li>喝 1 口，醉酒度加 1。醉酒度決定你能出哪些牌，越高效果越強。</li>
+        <li>每喝一杯拿一張牌，手牌最多四張。選杯前可以出牌。</li>
+        <li>每三輪，白手套會改一次規矩。醉酒度比較高的人可以花硬幣換掉它。</li>
+        <li>各用各的手機時，手牌和偷看只出現在自己的螢幕上。</li>
+        <li>沒有輪數限制，認輸的人輸。也可以從選單結帳，比誰喝得多。</li>
+      </ol><dl class="deck" id="deck"></dl></div>
+    </details>
+    <div data-m="net" class="share"><p>要跟朋友連線：從這裡用 email 邀請他，他登入 Claude 打開就能坐下。公開連結的訪客連不上。</p><claude-share></claude-share></div>
+  </form>
+</main>
+
+<style>
+#game{position:relative;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#game{--pad:env(safe-area-inset-bottom,0px)}#game .top{--pad:env(safe-area-inset-top,0px)}
+[data-s="0"]{--tint:#3a1015;--tint2:#170a0b}
+[data-s="1"]{--tint:#14292c;--tint2:#091113}
+.half,.sc{position:relative}
+.half,.wall{background:radial-gradient(90% 75% at 50% 0,rgb(242 160 70/.3),transparent 75%),var(--brick) 50% 0,linear-gradient(var(--tint),var(--tint2))}
+.half.top,.sc.top,.wall.top{transform:rotate(180deg)}
+.half::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 -40px 60px -20px #000}
+.panel{position:absolute;z-index:1;inset:0;max-width:520px;margin:0 auto;padding:10px 12px calc(10px + var(--pad)) 14px;display:flex;flex-direction:column;gap:6px}
+.who{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:14px;line-height:1.2}
+.who span{overflow:hidden;text-overflow:ellipsis;font-weight:900;font-size:17px}
+.who i{font-style:normal;display:inline-flex;align-items:center;gap:4px}
+.who i::before{content:"";width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe6a0,#b8934a 60%,#59401a)}
+.who em{font-style:normal;background:var(--bone);color:var(--ink);border-radius:2px;padding:1px 6px;font-weight:900;font-size:13px}
+.tube{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1;white-space:nowrap}
+.tube b{font:600 27px/1 var(--num);color:var(--amber);min-width:1.1em}
+.tube div{position:relative;flex:1;height:15px;border:1px solid var(--gold);border-radius:8px;background:#0b0707;overflow:hidden}
+.tube i{position:absolute;inset:1px auto 1px 0;border-radius:7px;background:linear-gradient(#e2475a,#8c1428 55%,#5a0a1a);transition:width 1s cubic-bezier(.3,1,.4,1)}
+.tube u{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--amber);opacity:.85}
+.say{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;min-height:0}
+.say h2{font-size:clamp(17px,2.600vh,20px);line-height:1.3;font-weight:900;text-wrap:balance}
+.say p{font-size:14px;line-height:1.4}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.say .btns{justify-content:center}
+.hold{min-width:124px;touch-action:none}
+.hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-height:74px}
+.card{min-height:74px;padding:5px 0 4px;line-height:1.2;font-size:15px;white-space:nowrap;background:linear-gradient(160deg,#f4e6c6,#cfb98c);color:var(--ink);border:1px solid #6b5128;box-shadow:inset 0 0 0 2px #e6d3ab,inset 0 0 0 3px #8c6d3a,0 3px 5px rgb(0 0 0/.5);transition:transform .15s}
+.card svg{display:block;width:22px;height:22px;margin:0 auto 1px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}
+.card small{display:block;font-size:13px;font-weight:600}
+.card.off{background:rgb(14 9 9/.78);color:#cdbb97;border-color:rgb(184 147 74/.55);box-shadow:none}
+.card.sel{transform:translateY(-8px);background:linear-gradient(160deg,#c22a42,#7a1024);color:#fff;box-shadow:inset 0 0 0 2px #7a1024,inset 0 0 0 3px var(--amber)}
+
+#table{position:relative;z-index:2;padding:7px 10px;display:grid;gap:2px;justify-items:center;background:radial-gradient(60% 90% at 50% 50%,rgb(242 160 70/.32),transparent),repeating-linear-gradient(0deg,rgb(0 0 0/.35) 0 2px,transparent 2px 46px),linear-gradient(90deg,#24130c,#4a2a18 30%,#3a1f12 70%,#22120b);border-block:4px solid #1a1210;box-shadow:0 -1px 0 #7a5a3a,0 1px 0 #7a5a3a,0 0 26px #000}
+.wick{position:absolute;top:50%;left:max(20px,calc(50% - 230px));width:18px;height:18px;margin:-9px;border-radius:50%;background:radial-gradient(circle,#fff6d0 18%,#ffb347 40%,#efe0c0 44%,#cdb98f 100%);box-shadow:0 0 26px 14px rgb(255 170 70/.45);animation:fl 1.3s ease-in-out infinite alternate}
+.menu{font-size:13px;line-height:1.45;text-align:center;max-width:500px;min-height:18px;text-shadow:0 1px 2px #000}
+.menu.up{transform:rotate(180deg)}
+.menu i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline:0 4px;border:1px solid var(--bone)}
+.menu span{white-space:nowrap;margin-inline:5px}
+.menu strong{color:var(--amber);font-weight:900}
+.cups{display:flex;gap:clamp(10px,3.500vw,24px);margin-block:12px}
+.cup{position:relative;width:clamp(70px,min(21vw,12vh),98px);aspect-ratio:1;padding:0;background:none;border:0;border-radius:50%;transition:transform .45s cubic-bezier(.3,1.300,.5,1),opacity .3s;min-height:0}
+.cup svg{display:block;width:100%;height:100%;overflow:visible}
+.cup .lid{transform-origin:50% 50%;transform-box:fill-box;transition:transform .5s,opacity .4s}
+.cup.open .lid{transform:translate(46%,-30%) rotate(50deg);opacity:0}
+.cup.lo{transform:translateY(13%)}.cup.hi{transform:translateY(-13%)}
+.cup .own{stroke:none}.cup.c0 .own{stroke:#e2475a}.cup.c1 .own{stroke:#5cc4c0}
+.cup.gone{opacity:.28}
+.cup.can::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--amber);animation:pulse 1.1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.07);opacity:.35}}
+.cup .num{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(15px,4.300vw,18px);line-height:1;font-weight:900;color:#fff;opacity:0;transition:opacity .3s .25s;text-shadow:0 1px 3px #000}
+.cup.open .num{opacity:1}.cup.hi .num{transform:rotate(180deg)}
+.cup .mark{position:absolute;right:-4px;top:-2px;min-width:32px;height:28px;padding:0 5px;border-radius:3px;display:grid;place-items:center;background:var(--amber);color:var(--ink);font-size:14px;font-style:normal;font-weight:900}
+#more{position:absolute;right:max(4px,env(safe-area-inset-right));top:50%;margin-top:-22px;width:42px;padding:0;background:none;border:0;font-size:22px}
+@media(max-height:680px){.panel{padding-block:6px calc(6px + var(--pad));gap:3px}.say{gap:1px}.say h2{font-size:16px}.say p{font-size:13px;line-height:1.3}.btns{margin-top:2px}.tube b{font-size:22px}.hand,.card{min-height:46px}.card svg{display:none}.cup{width:clamp(60px,10vh,70px)}.cups{margin-block:9px}}
+
+/* ---------- 碰杯、揭曉、結算 ---------- */
+#scene{position:absolute;inset:0;z-index:10;display:grid;grid-template-rows:1fr 1fr;background:#000;animation:fade .35s}
+@keyframes fade{from{opacity:0}}
+.sc{overflow:visible;min-height:0}
+.wall{position:absolute;inset:0 0 50%}.wall:not(.top){inset:50% 0 0}.wall::before{content:"";position:absolute;inset:0;background:#070404;opacity:.62;transition:opacity .6s}
+.sum .wall::before,.end .wall::before{opacity:.12}
+.sc{max-width:520px;width:100%;margin:0 auto}
+.gobs{position:absolute;z-index:2;left:0;right:0;top:0;height:min(76%,270px);display:flex;justify-content:center;gap:0;transition:transform .7s cubic-bezier(.4,0,.2,1),opacity .5s}
+.gob{position:relative;height:100%;aspect-ratio:120/190;transform-origin:50% 90%;transform:rotate(-9deg)}
+.gob+.gob{margin-left:-8%;transform:rotate(10deg) translateY(7%)}
+.gob svg{width:100%;height:100%;overflow:visible;display:block}
+.clink .gob{animation:rise 1.5s cubic-bezier(.3,0,.3,1) both}
+.clink .gob+.gob{animation-name:rise2;animation-delay:.12s}
+@keyframes rise{0%{transform:translateY(130%) rotate(12deg)}48%{transform:translateY(20%) rotate(7deg)}66%{transform:translateY(-5%) rotate(-14deg)}78%{transform:translateY(5%) rotate(-6deg)}100%{transform:rotate(-9deg)}}
+@keyframes rise2{0%{transform:translateY(130%) rotate(30deg)}48%{transform:translateY(24%) rotate(22deg)}66%{transform:translateY(-1%) rotate(4deg)}80%{transform:translateY(10%) rotate(12deg)}100%{transform:rotate(10deg) translateY(7%)}}
+.gob .fog{transition:opacity .5s}.show .gob .fog,.sum .gob .fog{opacity:0}
+.vin .wine,.gob .wine{transform:translateY(calc((1 - var(--lv))*108px));transition:transform 1s .1s cubic-bezier(.3,1.200,.5,1)}
+.clink .gob .wine{transform:translateY(60px)}
+.gob.big{height:112%}
+.gob .ring{transform-box:fill-box;transform-origin:50% 50%;animation:spin 5s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gob .coin{transform-box:fill-box;transform-origin:50% 50%;animation:coin 1s linear infinite}
+@keyframes coin{50%{transform:scaleX(.08)}}
+.gob .tag{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) rotate(9deg);font:900 clamp(17px,5vw,22px)/1.1 var(--serif);color:#fff;text-shadow:0 0 8px #000,0 1px 3px #000;opacity:0;transition:opacity .4s .7s;white-space:nowrap}
+.gob+.gob .tag{transform:translate(-50%,-50%) rotate(-10deg)}
+.show .gob .tag{opacity:1}
+.gob.fall{transform:translate(0,26%) rotate(104deg) scale(.8);animation:none!important}
+.clink .gob.fall{animation:fall 1.3s both!important}
+@keyframes fall{0%{transform:translateY(120%)}45%{transform:translateY(12%)}70%{transform:translate(0,30%) rotate(114deg) scale(.8)}}
+.bellx{position:absolute;z-index:3;left:8%;top:22%;width:64px;height:64px;transform-origin:50% 0;animation:ring .35s ease-in-out infinite alternate}
+@keyframes ring{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}
+.stream{position:absolute;z-index:4;left:50%;top:-150px;width:170px;height:300px;margin-left:-20px;overflow:visible;opacity:0}
+.show .stream{opacity:1}.show .stream path{stroke-dasharray:420;animation:pour 1.1s .1s ease-out both}
+@keyframes pour{from{stroke-dashoffset:420}}
+.cap{position:absolute;z-index:3;inset-inline:16px;bottom:calc(16px + var(--pad));text-align:center;font-weight:900;font-size:17px;line-height:1.4;text-shadow:0 1px 4px #000}
+.cap span{display:inline-block;margin:2px 4px;padding:2px 10px;border:1px solid var(--amber);border-radius:3px;background:rgb(14 9 9/.85);color:var(--amber);font-size:15px}
+.spark{position:absolute;z-index:12;left:50%;top:50%;width:260px;height:260px;margin:-130px;pointer-events:none;opacity:0}
+.clink .spark{animation:spark .7s .92s ease-out both}
+@keyframes spark{0%{opacity:0;transform:scale(.2)}18%{opacity:1}100%{opacity:0;transform:scale(1.500)}}
+.sum .gobs,.end .gobs{transform:translate(27%,17%) scale(.66)}.sum .gobs.two{transform:translate(24%,17%) scale(.5)}.sum .gob .tag{opacity:1}.end .gob .fog{opacity:0}.sum .gob.fall,.end .gob.fall{transform:translate(-78%,6%) rotate(100deg) scale(.85)}
+.bill{position:absolute;z-index:5;inset:0;max-width:520px;margin:0 auto;padding:18px 16px calc(16px + var(--pad)) 18px;display:flex;flex-direction:column;justify-content:center;gap:7px;opacity:0;transform:translateY(16px);transition:opacity .45s .25s,transform .45s .25s;pointer-events:none}
+.sum .bill,.end .bill{opacity:1;transform:none;pointer-events:auto}
+.bill .big{font-size:clamp(34px,6vh,50px);line-height:1.12;font-weight:900;color:#fff;text-shadow:0 0 24px rgb(242 160 70/.6),0 2px 4px #000}
+.bill>*{max-width:57%}.bill .big,.bill .btns{max-width:none}
+.bill h2{font-size:18px;line-height:1.35;font-weight:900}.bill p{font-size:14px;line-height:1.4}
+.bill .new{color:var(--amber);font-weight:900}
+@media(max-height:680px){.bill{gap:3px;padding-block:8px calc(8px + var(--pad))}.bill .big{font-size:29px}.bill h2{font-size:16px}.bill p{font-size:13px;line-height:1.3}}
+/* ---------- 白手套出手 ---------- */
+#cut{position:absolute;inset:0;z-index:11;background:radial-gradient(70% 34% at 50% 50%,rgb(58 31 15/.975),rgb(6 3 3/.975));animation:fade .25s}
+#cut>svg{position:absolute;left:0;top:50%;width:100%;height:min(52%,420px);transform:translateY(-50%);overflow:visible}
+.vin .fog{opacity:0}
+.hl,.hr{animation:reach .55s cubic-bezier(.2,.9,.3,1) both}
+@keyframes reach{from{transform:translateX(-300px)}}
+.pop{animation:pop .5s .3s both}@keyframes pop{from{opacity:0;transform:scale(.6)}}
+.push{animation:push .9s .55s cubic-bezier(.4,0,.2,1) both}@keyframes push{from{transform:translateY(-26px)}}
+.drop{animation:drop .5s .6s cubic-bezier(.6,0,1,1) both}@keyframes drop{from{transform:translateY(-66px)}}
+.tip{transform-box:fill-box;transform-origin:50% 95%;animation:tip .5s .55s cubic-bezier(.5,0,.9,.6) both}@keyframes tip{from{transform:rotate(-96deg) translate(0,-6px)}}
+.shards{animation:shards .35s 1s both}@keyframes shards{from{opacity:0;transform:scale(.4)}}
+.toss{animation:toss 1.2s .45s cubic-bezier(.2,.6,.6,1) both}@keyframes toss{0%{transform:translateY(40px)}45%{transform:translateY(-70px)}}
+.flipx{animation:coin .32s linear infinite}
+.swirl{animation:swirl 1.2s .35s cubic-bezier(.4,0,.2,1) both}@keyframes swirl{from{transform:rotate(-300deg) scale(.4)}}
+.swing{transform-origin:60px 66px;animation:swing .3s .5s ease-in-out 5 alternate}@keyframes swing{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+.lift{animation:lift .7s .7s both}@keyframes lift{from{transform:translate(0,0)}}
+.pourit path{stroke-dasharray:300;animation:pour2 .9s .55s ease-out both}@keyframes pour2{from{stroke-dashoffset:300}}
+.flash{animation:flash .5s .6s both}@keyframes flash{0%{opacity:0;transform:scale(.3)}40%{opacity:1}100%{opacity:0;transform:scale(1.600)}}
+.pull{animation:pull .8s .15s cubic-bezier(.3,.9,.3,1) both}@keyframes pull{from{transform:translateX(118px)}}
+.roll{animation:roll .8s .15s cubic-bezier(.3,.9,.3,1) both}@keyframes roll{from{transform:scaleX(.08)}}
+.ink{animation:pop .5s .75s both}
+.say2{position:absolute;inset-inline:18px;bottom:calc(9% + var(--pad));text-align:center;animation:rise3 .4s .35s both}
+.say2.top{bottom:auto;top:calc(9% + var(--pad));rotate:180deg}
+@keyframes rise3{from{opacity:0;transform:translateY(14px)}}
+.say2 b{display:block;font-size:30px;line-height:1.25;font-weight:900;color:var(--amber);text-shadow:0 0 22px rgb(242 160 70/.5)}
+.say2 span{font-size:16px;line-height:1.4}
+/* ---------- 各用各的手機 ---------- */
+.rig{position:absolute;inset:0;transition:transform .7s cubic-bezier(.4,0,.2,1)}
+#lost{display:flex;align-items:center;justify-content:center;gap:12px;position:absolute;z-index:20;inset-inline:12px;top:calc(8px + env(safe-area-inset-top));padding:10px 14px;text-align:center;border:1px solid var(--amber);border-radius:3px;background:#2a1210;font-weight:900;font-size:15px}
+.solo{grid-template-rows:auto auto minmax(0,1fr)!important}
+.solo .half.top,.solo .sc.top{transform:none}
+.solo .half.top .panel{position:relative;inset:auto;padding:calc(10px + var(--pad)) 14px 10px}
+.solo .half.top::after{box-shadow:inset 0 30px 40px -20px #000}
+.backs{display:flex;gap:3px;margin-inline-start:auto;text-decoration:none}.backs b{width:15px;height:22px;border-radius:2px;border:1px solid var(--gold);background:linear-gradient(135deg,#7a1024,#3a0812)}
+.peep{font-size:15px;text-align:center}
+.solo .menu.up{display:none}.solo #table{padding-block:14px}.solo .menu{font-size:15px;line-height:1.55}
+.solo .cup{width:clamp(76px,min(25vw,14vh),118px)}.solo .cups{margin-block:14px}
+.solo .cup .num{transform:none!important;font-size:clamp(17px,5vw,22px)}
+.solo .say h2{font-size:clamp(20px,3vh,25px)}.solo .say p{font-size:16px}
+.solo .say2.top,.solo .seal,.solo .ink text+text{display:none}.solo .ink text{transform:translateY(-36px)}.solo .say2{font-size:17px}
+.solo .sc.top .rig{transform:rotate(180deg)}.solo .sum .sc.top .rig,.solo .end .sc.top .rig{transform:none}
+.solo .sc.top .cap{bottom:auto;top:calc(18px + var(--pad))}
+.solo .show .sc.top .gob .tag{transform:translate(-50%,-50%) rotate(189deg)}.solo .show .sc.top .gob+.gob .tag{transform:translate(-50%,-50%) rotate(170deg)}
+@media(max-height:680px){.solo .cup{width:clamp(64px,11.500vh,80px)}.solo .menu{font-size:13px}.solo #table{padding-block:7px}.solo .say h2{font-size:18px}.solo .say p{font-size:14px}.solo .hand,.solo .card{min-height:70px}.solo .card svg{display:block}}
+dialog{border:1px solid var(--gold);border-radius:4px;padding:20px;width:min(92vw,440px);max-height:86vh;overflow:auto;background:#1c1311;color:var(--bone)}
+dialog::backdrop{background:rgb(5 3 3/.78)}
+dialog h2{font-size:24px;line-height:1.2;font-weight:900;margin-bottom:12px}
+dialog .btns{margin-bottom:16px}dialog .btns button{flex:1 1 40%}
+</style>
+<main id="game" hidden>
+  <section class="half top" data-s="1"></section>
+  <div id="table">
+    <div class="wick"></div>
+    <div class="menu up"></div>
+    <div class="cups" id="cups"></div>
+    <div class="menu"></div>
+    <button id="more" type="button" aria-label="選單">⋯</button>
+  </div>
+  <section class="half" data-s="0"></section>
+  <div id="scene" hidden></div>
+  <div id="cut" hidden></div>
+  <div id="lost" role="status" hidden><span></span><button type="button">回首頁</button></div>
+</main>
+<dialog id="dlg"><h2>暫停</h2>
+  <div class="btns"><button type="button" class="go" id="back">繼續</button><button type="button" id="snd"></button><button type="button" id="check">今晚到這裡</button><button type="button" id="quit">回首頁</button></div>
+  <div id="dlgHow"></div>
+</dialog>
