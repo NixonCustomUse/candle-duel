@@ -37,10 +37,10 @@ async def main():
         idle = reload = 0
         for n in range(20000):
             bad.update(await q.evaluate(LAYOUT))
-            if n == 300:  # 重新整理之後，按「接著玩」要回到同一輪
+            if n == 300:  # 重新整理之後，要自己回到同一輪
                 was = await q.evaluate("Candle.M.round" if SOLO else "JSON.stringify(Candle.M)")
                 await q.reload(wait_until="domcontentloaded")
-                await q.click("[data-a=resume]")
+                await q.wait_for_function("()=>Candle.M")
                 now = await q.evaluate("Candle.M.round" if SOLO else "JSON.stringify(Candle.M)")
                 assert now >= was if SOLO else now == was, "重新整理後沒接上"
                 reload = 1

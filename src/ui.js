@@ -28,7 +28,10 @@ function fit(){
   if(st.classList.contains('hot'))hotScene();
 }
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,250));
-addEventListener('focusout',()=>setTimeout(fit,60));
+// 鍵盤收起來以後，iPhone 常常忘了把畫面放回原位
+const settle=()=>{if(document.activeElement?.tagName==='INPUT')return;if(scrollX||scrollY||visualViewport?.offsetTop)scrollTo(0,0);fit()};
+addEventListener('focusout',()=>{for(const t of[60,400])setTimeout(settle,t)});
+addEventListener('scroll',()=>{if(document.activeElement?.tagName!=='INPUT'&&(scrollX||scrollY))scrollTo(0,0)});
 
 /* ---------- 聲音 ---------- */
 let ac=null;
@@ -482,8 +485,10 @@ function act(s,k,x){
 function begin(){botK=null;clearTimeout(botT);if(bot)bot=Bot.fresh();M=Core.start({names:conf.names,limit:bot?Bot.LIMIT:0});awake();Q=[];if(skip)skip();const ev={n:++evN,s:0,x:0,k:'begin',dl:M.phase==='pick'?1:0};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}
 function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M)awake()});
-function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK=null;clearTimeout(botT);M=S=null;Q=[];sheet=null;page='home';saved=null;if(skip)skip();lobbyKey='';save();render()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,bot,code:me===0&&!bot&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}))}catch{}}
+function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK=null;clearTimeout(botT);M=S=null;Q=[];sheet=null;page='home';saved=null;if(skip)skip();lobbyKey='';save();render();lost()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,bot,code:me===0&&!bot&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}));
+  // 這個分頁正在玩：手機把頁面關掉又重開時，直接接著玩
+  if(M&&M.phase!=='over'&&me!==1)sessionStorage.setItem('cx-in','1');else sessionStorage.removeItem('cx-in')}catch{}}
 
 /* ---------- 規則、手牌、選單、認輸 ---------- */
 const HOW=['先看三杯各有多少。先選的人可以付硬幣換一組，想換幾次都行，越換越貴，下一輪重新算。','全部倒滿再洗亂。先選的挑一杯，對方從剩下的挑。','兩人都按乾杯，碰完杯才揭曉要喝多少。','抽到水就喝水，醉酒度不變。水不常來。','杯子是多少，醉酒度就加多少，沒有上限。數字越高，手牌上限越高，牌也越強。','每喝一杯拿一張牌。選杯前想出幾張都行，一張用一次。手牌滿了要丟一張。','對方只看得到你出了哪張牌，看不到你動了哪一杯。你看過的杯子，他也可能再動手腳。','每三輪來一次詭計：第一次一條，之後兩條，有人醉酒度到 45 就三條。','比較醉的人可以付硬幣，把詭計整組換掉。','每輪都會拿到硬幣。換詭計一次比一次貴。','兩個人玩沒有輪數限制，有人認輸才結束。',`跟酒保喝，醉酒度先到 ${Bot.LIMIT} 就輸。他不會認輸。`];
@@ -543,7 +548,7 @@ function lobby(force){
     }else p=`<div class="inv" style="display:block"><b style="font-size:27px">桌子開好了</b><p style="margin-top:6px;font-size:18px">叫朋友打開這一頁，會看到你的桌子，按坐下就開始。還沒邀請過他，從這裡傳：</p><div id="cs" style="margin-top:10px"></div></div>${mid('')}<div class="stack">${b3('收桌','close')}</div>`;
   }else if(view==='going'){
     const no=ws==='nohost',off=ws==='offline'||ws==='none';dark=off;g=ghost(140,no||off?'':'pul');L=[{x:0,op:0},{x:140,op:0},{x:250}];
-    p=no?T(`找不到 ${Web.code}`,'他開桌了嗎？<br>一開好就自動坐下')+mid('')+`<div class="stack">${b1('改桌號','rejoin')}${b3('回首頁','close')}</div>`:T(off?'連不上網路':'正在坐下…',off?'一連上就會自動坐下':'')+mid('')+`<div class="stack">${b3('回首頁','close')}</div>`;
+    p=no?T(`找不到 ${Web.code}`,'桌主可能剛好離開頁面，<br>他一回來就自動坐下')+mid('')+`<div class="stack">${b1('改桌號','rejoin')}${b3('回首頁','close')}</div>`:T(off?'連不上網路':'正在坐下…',off?'一連上就會自動坐下':'')+mid('')+`<div class="stack">${b3('回首頁','close')}</div>`;
   }else{
     const j=view==='join';g=ghost(j?140:250);L=j?[{x:0,op:0},{x:140,op:0},{x:250}]:[{x:0,op:0},{x:140},{x:250,op:0}];
     if(j)top='<div id="top" style="font-size:21px;line-height:40px">坐下</div>';
@@ -557,15 +562,31 @@ function lobby(force){
 function tip(t,ms=2600){$('#tip')?.remove();const d=document.createElement('div');d.id='tip';d.setAttribute('role','status');d.textContent=t;st.append(d);setTimeout(()=>d.remove(),ms)}
 
 /* ---------- 斷線 ---------- */
-let gone=0,off=false;
+let gone=0,since=0; // since：從什麼時候開始連不到對方
+// 不擋畫面，只在最上面蓋一條；點它才打開整頁的選項
 function lost(){
-  const bad=S&&me!==null&&!bot&&!Net.partner&&S.phase!=='over';clearTimeout(gone);
-  if(!bad){if(off){off=false;$('#lost')?.remove()}return}
-  if(off)return;
-  gone=setTimeout(()=>{if(!S||me===null||Net.partner)return;off=true;
-    const self=Net.web?(me===0?Web.status==='offline':Web.status!=='nohost'&&!navigator.onLine)||!navigator.onLine:!navigator.onLine,d=document.createElement('div');d.id='lost';d.style.cssText=`position:absolute;inset:0;background:${INK};box-shadow:0 0 0 60px ${INK};z-index:5`;
-    d.innerHTML=`<img src="${ART.dark}" alt="" style="position:absolute;left:calc(0px - var(--ex));top:${G.Y}px;width:calc(390px + 2*var(--ex));height:844px"><svg aria-hidden="true" width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:${G.Y}px">${self?`<g class="pul">${at(140,glass('l0'))}</g>${at(250,glass('l1'))}`:`${at(140,glass('l0'))}<g class="pul">${at(250,GHOST)}</g>`}</svg><div id="panel">${self?T('連不上網路','正在回到桌上，牌局還在'):T(`${E(1-me)}斷線了`,'位子留著，他回來就接著玩')}${mid('')}<div class="stack">${!self&&me===0&&Net.web?b1('再傳一次連結','share'):''}${b3(self?'回首頁':'不等了，結束這局','home')}</div></div>`;st.append(d)},2500);
+  clearTimeout(gone);
+  if(!S||me===null||bot||S.phase==='over'||Net.partner&&!Net.away){since=0;$('#gone')?.remove();$('#lost')?.remove();return}
+  if(document.hidden)return;
+  const now=Date.now();since||=now;
+  const left=since+(Net.away?700:1500)-now;if(left>0){gone=setTimeout(lost,left);return}
+  const {t}=lostWhy();let g=$('#gone');
+  if(!g){g=document.createElement('button');g.type='button';g.id='gone';g.dataset.a='gone';g.innerHTML='<i></i><b role="status"></b>';st.append(g)}
+  const b=g.lastChild;if(b.textContent!==t)b.textContent=t;
+  gone=setTimeout(lost,1500);
 }
+let back=0; // 我自己什麼時候回到這一頁
+function lostWhy(){
+  if(!navigator.onLine||Net.web&&Web.status==='offline')return {self:1,t:'沒有網路，連上就接著玩',p:'牌局還在，一連上就回到桌上'};
+  if(!Net.away&&Date.now()-back<8000)return {self:1,t:'正在回到桌上…',p:'牌局還在'};
+  return {t:`${nm(1-me)}${Net.away?'離開一下':'還沒連回來'}`,p:'位子留著，他回來就接著玩'};
+}
+function lostPage(){
+  const {self,t,p}=lostWhy();$('#lost')?.remove();const d=document.createElement('div');d.id='lost';d.style.cssText=`position:absolute;inset:0;background:${INK};box-shadow:0 0 0 60px ${INK};z-index:7`;
+  d.innerHTML=`<img src="${ART.dark}" alt="" style="position:absolute;left:calc(0px - var(--ex));top:${G.Y}px;width:calc(390px + 2*var(--ex));height:844px"><svg aria-hidden="true" width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:${G.Y}px">${self?`<g class="pul">${at(140,glass('l0'))}</g>${at(250,glass('l1'))}`:`${at(140,glass('l0'))}<g class="pul">${at(250,GHOST)}</g>`}</svg><div id="panel">${T(esc(t),p)}${mid('')}<div class="stack">${b1('繼續等','stay')}${!self&&me===0&&Net.web?b2('再傳一次連結','share'):''}${b3('結束這局','home')}</div></div>`;st.append(d);
+}
+// 切到別的 app 再回來：螢幕大小可能變了、鍵盤可能把畫面推走了，重新對一次
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;back=Date.now();since=0;settle();lost()});
 
 /* ---------- 畫 ---------- */
 function render(){
@@ -582,7 +603,7 @@ const DO={
   mute(){mute=!mute;save()},install(){window.Install?.().go?.()},
   quit(x){sheet=null;act(+x,'quit')},
   sel(x,s){const i=me===null?s:0;if(S.flow)return;sel[i]=sel[i]===+x?null:+x;sfx.tap();render()},unsel(x,s){sel[me===null?s:0]=null;sfx.tap();render()},
-  again(){if(me===1)Net.send('again');else begin()},home,no(){},
+  again(){if(me===1)Net.send('again');else begin()},home,no(){},gone:lostPage,stay(){$('#lost')?.remove()},
   mode(x){conf.mode=+x;save();lobby(true)},
   start(){conf.names=conf.n.map((t,i)=>{const l=t.split(/[、,，;；]+/).map(x=>x.trim()).filter(Boolean);return l.length?l:[['紅席'],['青席']][i]});if(Net.role||Net.want)Net.leave();me=bot=null;if(conf.mode===2){me=0;bot={};conf.names=[[myName('你')],['酒保']]}save();begin()},
   resume(){const o=saved;saved=null;M=Core.mend(o.S);evN=Date.now()%1e9;conf.names=M.names;bot=o.bot||null;if(bot&&!M.limit){M.limit=Bot.LIMIT;bot=Bot.fresh()}if(o.me===0){me=0;if(!bot)Net.open(M.names[0][0],o.code)}awake();S=eyes(0);shownRes=S.last&&S.phase!=='reveal'?S.last.round:0;if(S.phase==='reveal')show(eyes(0),{n:++evN,s:0,x:0,k:'tap',rv:1});else{render();botTurn()}},
@@ -594,7 +615,7 @@ const DO={
 const GAME=['cup','play','cancel','reroll','pour','ready','toss','accept','swap','call','peeked','done'];
 st.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]'),k=b?.dataset.a,x=b?.dataset.x;
-  if(b&&(sh.contains(b)||b.closest('#lost')||!S)){DO[k]?.(x);if(sheet||sh.innerHTML)drawSheet();return}
+  if(b&&(k==='gone'||sh.contains(b)||b.closest('#lost')||!S)){DO[k]?.(x);if(sheet||sh.innerHTML)drawSheet();return}
   if(k==='menu'||k==='tricks'||k==='ask'){DO[k](x,b.closest('[data-s]')?+b.closest('[data-s]').dataset.s:undefined);sfx.tap();drawSheet();return}
   if(busy){if(skip)skip();return}
   if(!b)return;
@@ -638,7 +659,7 @@ Net.on={
     if(first){awake();page='home';seen=ev.k==='begin'?-1:ev.n;if(ev.k!=='begin'){S=v;shownRes=v.last&&v.phase!=='reveal'?v.last.round:0;if(v.phase==='reveal'){show(v,{...ev,k:'tap',rv:1});return}render();return}}
     if(ev.n!==seen){seen=ev.n;show(v,ev)}else if(!busy){S=v;render()}
   },
-  full(){page='home';if(Net.web&&invited())history.replaceState(null,'',location.pathname+location.search);lobby(true);tip('這桌已經有兩個人了')}};
+  full(){if(S)home();page='home';if(Net.web&&invited())history.replaceState(null,'',location.pathname+location.search);lobby(true);tip('這桌已經有兩個人了')}};
 
 /* ---------- 開場 ---------- */
 function boot(d){
@@ -646,8 +667,12 @@ function boot(d){
   if(!old)try{const o=JSON.parse(localStorage.getItem('wineworm-v4'));if(o?.conf)old={conf:{n:o.conf.n||['',''],me:o.conf.me||''},mute:o.mute}}catch{}
   if(old?.conf){conf={...conf,...old.conf,n:[...(old.conf.n||['',''])]};conf.me??='';mute=!!old.mute}
   if(old?.S?.v===6)saved=old;
+  let tab=false;try{tab=!!sessionStorage.getItem('cx-in')}catch{}
   fit();if(d?.conf&&saved)DO.resume();else render();
   Net.start();
+  const wait=Net.lastHost();
+  if(!S&&saved&&tab)try{DO.resume()}catch(e){console.error(e);saved=M=S=me=bot=null;render()}
+  else if(!S&&!saved&&wait)Net.open(myName('紅席'),wait==='1'?undefined:wait);
   if(Net.web){const c=Net.lastCode();if(c&&!S)Net.sit(c,myName('青席'));addEventListener('hashchange',()=>{page='home';lobby()});return}
   const seat=Net.lastSeat();if(seat&&!S){const f=Net.on.change;Net.on.change=()=>{f();if(!M&&Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=f;Net.join(seat,myName('青席'))}}}
 }

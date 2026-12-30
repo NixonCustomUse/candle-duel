@@ -117,23 +117,26 @@ async def main():
 
             # 客人換了一支手機（身分是新的），輸入桌號也要能坐回去
             await guest.context.close()
-            await host.wait_for_selector("#lost", timeout=20000)
+            await host.wait_for_selector("#gone", timeout=20000)
+            assert not await host.query_selector("#lost"), "對方不在的時候，不能把整個畫面蓋住"
             await shot(host, "w5")
             guest = await phone()
             await guest.click("[data-a=join]")
             await guest.fill("[data-f=code]", code)
             await guest.click("[data-a=sitcode]")
             await guest.wait_for_function("()=>Candle.S", timeout=30000)
-            await host.wait_for_selector("#lost", state="detached", timeout=20000)
+            await host.wait_for_selector("#gone", state="detached", timeout=20000)
             print("換一支手機也坐得回去")
 
             await host.reload(wait_until="domcontentloaded")
-            await guest.wait_for_selector("#lost", timeout=20000)
-            await shot(guest, "w6")
-            await shot(host, "w7")
-            await host.click("[data-a=resume]")
-            await guest.wait_for_selector("#lost", state="detached", timeout=40000)
-            print("桌主重新整理，按「接著玩」後恢復連線")
+            await host.wait_for_function("()=>Candle.S", timeout=5000)
+            for q in (host, guest):
+                await q.wait_for_function("()=>!document.querySelector('#gone')", timeout=20000)
+            print("桌主重新整理，自己回到桌上")
+            # 網頁本身不能捲，不然整個畫面會被推走
+            for q in (host, guest):
+                y = await q.evaluate("()=>{scrollTo(300,300);document.body.scrollTo(300,300);const r=document.querySelector('#stage').getBoundingClientRect();return [scrollX,scrollY,Math.round(r.top)]}")
+                assert y == [0, 0, 0], f"畫面可以被捲走 {y}"
 
             await play(host, guest, bad)
             assert not errors, errors

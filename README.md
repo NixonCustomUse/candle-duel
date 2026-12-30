@@ -72,6 +72,7 @@ node tests/sim.js             規則引擎：隨機對局，檢查不會卡死�
 node tests/rules.js           規則：牌可以一起用、換酒一直換等指定情況
 node tests/bot.js             單人模式的對手：打三百局，檢查不出錯、亂按的人幾乎贏不了
 python3 tests/website.py      網站版：兩個瀏覽器真的用 WebRTC 連線打完整局
+python3 tests/leave.py        網站版：切到別的 app 再回來，看多久接得上（把網頁凍住、連線默默斷掉）
 python3 tests/two_phones.py   Claude 版：用假的 room 連線打完整局，中途斷線再回來
 python3 tests/one_phone.py    同一支手機：打完整局，中途重新整理；後面加 390x664 chromium solo 測單人
 ```
