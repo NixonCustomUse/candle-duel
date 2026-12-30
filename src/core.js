@@ -1,20 +1,20 @@
-// 規則引擎：純資料，不碰畫面。S 可以直接存成 JSON。單位是「口」，半杯＝5 口，一整杯＝10 口。
+// 規則引擎：純資料，不碰畫面。S 可以直接存成 JSON。酒量是純數字：杯子上寫多少，醉酒度就加多少，一輪最多 10。
 const Core=(()=>{
-const D={ // 名稱、口數、顏色。water 喝的是水，不算進酒量
-  water:['水',0,'#2f86c9'],s1:['1 口',1,'#b87410'],s3:['3 口',3,'#c0562e'],s5:['半杯',5,'#d11f55'],s10:['一整杯',10,'#5b1fb0']};
+const D={ // 名稱、數字、顏色。water 喝的是水，不算進酒量
+  water:['水',0,'#2f86c9'],s1:['1',1,'#b87410'],s3:['3',3,'#c0562e'],s5:['5',5,'#d11f55'],s10:['10',10,'#5b1fb0']};
 const CUP=['左邊','中間','右邊']; // 三個杯子長得一樣，只用位置分。訊息裡寫 {0}{1}{2}，畫面再換成讀的人看到的左右
-// 醉意分四級，手牌上限和每張牌的效果都看這一級
-const TIER=[{n:'清醒',at:0,hand:3},{n:'微醺',at:10,hand:4},{n:'醉了',at:25,hand:5},{n:'爛醉',at:45,hand:6}];
+// 醉酒度分四級（0、10、25、45），手牌上限和每張牌的效果都看這一級
+const TIER=[{at:0,hand:3},{at:10,hand:4},{at:25,hand:5},{at:45,hand:6}];
 const L=(l,a)=>a[l-1];
 // lv：醉酒度到多少才能出；t(l)：第 l 級的效果；go:1 用完直接選杯；aim:1 要先指定一杯
 const LOOK=[0,30,60,100],HALF=[0,20,40,60],DRY=[0,10,20,30],SIDE=[50,60,70,80],MORE=[0,50,100,100],TRAP=[0,70,85,100];
 const CARD={
   look:{n:'點火',lv:0,aim:1,t:l=>'照出一杯的量'+(l<2?'':l>3?'，再多照一杯':`，${L(l,LOOK)}% 多照一杯`)},
-  liver:{n:'Angel Shot',lv:0,t:l=>`兩輪都有天使替你喝 ${l} 口`},
+  liver:{n:'Angel Shot',lv:0,t:l=>`兩輪都有天使替你喝 ${l}`},
   both:{n:'雙杯',lv:0,go:1,t:l=>'自己喝兩杯'+(l<2?'':`，${L(l,HALF)}% 只喝一半`)},
   ice:{n:'冰敷',lv:0,t:l=>'這輪少喝一半'+(l<2?'':`，${L(l,DRY)}% 完全不用喝`)},
   spill:{n:'打翻',lv:0,go:1,aim:1,t:l=>'打翻一杯，不用喝'+(l<2?'':l<3?'，一半機率拿一張點火':`，再拿${l>3?'兩':'一'}張點火`)},
-  flip:{n:'擲硬幣',lv:0,aim:1,t:l=>`喊水或一整杯，${L(l,SIDE)}% 成真`},
+  flip:{n:'擲硬幣',lv:0,aim:1,t:l=>`喊水或 10，${L(l,SIDE)}% 成真`},
   wash:{n:'洗手牌',lv:0,t:l=>'其他手牌全換掉'+(l<2?'':l<3?'，一半機率多拿一張':`，多拿${l>3?'兩':'一'}張`)},
   dbl:{n:'加倍',lv:10,aim:1,t:l=>`選一杯，變成${['','兩','三','四'][Math.max(1,l-1)]}杯`},
   bell:{n:'催眠',lv:10,go:1,t:l=>l>3?'對方一定喝兩杯':`${L(Math.max(2,l),TRAP)}% 讓對方喝兩杯`},
@@ -22,9 +22,9 @@ const CARD={
 const RULE={ // 詭計。第二次起，新的和上一條會同時生效
   x2:{n:'雙倍',t:'喝的量和硬幣都 ×2，只有兩輪'},
   x3:{n:'三倍',t:'喝的量和硬幣都 ×3，只有一輪'},
-  spirit:{n:'上烈的',t:'每輪混進一整杯'},
-  fight:{n:'只剩烈酒',t:'三杯全是半杯以上'},
-  arm:{n:'不是水就是火',t:'一杯水，兩杯一整杯'},
+  spirit:{n:'上烈的',t:'每輪混進一杯 10'},
+  fight:{n:'只剩烈酒',t:'三杯全是 5 以上'},
+  arm:{n:'不是水就是火',t:'一杯水，兩杯 10'},
   blind:{n:'蒙眼',t:'不公布這輪有哪三種酒'},
   curse:{n:'詛咒',t:'三杯裡有一杯暗中加倍，喝了才知道'},
   decree:{n:'以酒解酒',t:'兩邊互抵，喝多的人只喝差額'},
@@ -32,7 +32,7 @@ const RULE={ // 詭計。第二次起，新的和上一條會同時生效
   fog:{n:'腦袋發昏',t:'出牌門檻 +20'},
   limit:{n:'一輪一張',t:'每人每輪只能出一張牌'},
   slip:{n:'手滑',t:'出牌有三成機率失敗，牌也沒了'},
-  hang:{n:'宿醉',t:'兩人各廢一張牌，三輪內多喝 2 口'},
+  hang:{n:'宿醉',t:'兩人各廢一張牌，三輪內多喝 2'},
   tax:{n:'出牌要錢',t:'每出一張牌付 2 枚硬幣'}};
 // 不能同時出現的組合
 const CLASH=[['x2','x3'],['fight','arm'],['spirit','arm']];
@@ -42,8 +42,8 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(C.rnd()*(i+1)
 const has=(S,r)=>S.rules.includes(r);
 const mult=S=>has(S,'x2')?2:has(S,'x3')?3:1;
 const val=(S,c)=>D[c.k][1]*c.m*(c.x||1)*mult(S); // x：被詛咒的那杯是 2
-const water=(S,c)=>c.k==='water'?Math.min(10,3*c.m*(c.x||1)*mult(S)):0; // 水喝幾口
-const amount=v=>v<=0?'不用喝':v>=10?'一整杯':v===5?'半杯':`${v} 口`;
+const water=(S,c)=>c.k==='water'?Math.min(10,3*c.m*(c.x||1)*mult(S)):0; // 是不是水（大於 0 就是）
+const amount=v=>v<=0?'不用喝':String(Math.min(10,v));
 const free=S=>S.cups.filter(c=>!c.gone&&c.by===null).length;
 const want=p=>p.skip?0:p.both?2:1,left=p=>Math.max(0,want(p)-p.cups.length),pending=S=>left(S.p[0])+left(S.p[1]);
 const name=(S,i)=>S.names[i][(Math.max(1,S.round)-1)%S.names[i].length];
@@ -132,7 +132,7 @@ function reveal(S){
     p.ready=false;
   });
 }
-// 詭計：第一次一條，之後兩條，有人爛醉就三條。每次全部換新
+// 詭計：第一次一條，之後兩條，有人醉酒度到 45 就三條。每次全部換新
 const howMany=S=>S.tricks?Math.max(S.p[0].lvl,S.p[1].lvl)>=TIER[3].at?3:2:1;
 const fits=(r,l)=>!l.includes(r)&&!CLASH.some(c=>c.includes(r)&&c.some(x=>x!==r&&l.includes(x)));
 function rollRule(S){ // 一次抽一整組；付錢換的時候，上一組的都不會再出現
@@ -164,7 +164,7 @@ function act(S,s,type,x){
   else if(type==='peeked'&&f?.type==='peek'){const cn=f.list.map(i=>`{${i}}`).join('和')+(f.list.length>1?'兩杯':'那杯');S.flow=null;say(S,s,'',`${name(S,s)}看過${cn}`)}
   else if(type==='pour'&&S.phase==='kind'&&S.turn===s)S.phase='pick';
   else if(type==='reroll'&&S.phase==='kind'&&S.turn===s&&!S.changed&&p.coins>=wineCost(S,s)){p.coins-=wineCost(S,s);p.wines++;S.changed=true;deal(S)}
-  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`;c.k=(x===1)===yes?'s10':'water';c.open=true;S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${D[c.k][0]}`,`${name(S,s)}把${cn}變成${D[c.k][0]}`)}
+  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`;c.k=(x===1)===yes?'s10':'water';c.open=true;S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${c.k==='water'?'水':' 10'}`,`${name(S,s)}把${cn}變成${c.k==='water'?'水':' 10'}`)}
   else if(type==='ready'&&S.phase==='cheers'&&p.cups.length){p.ready=!p.ready;if(S.p.every(q=>q.ready))reveal(S)}
   else if(type==='next'&&S.phase==='reveal'&&(x===undefined||x===S.round))next(S);
   else if(type==='quit'&&S.phase!=='over'){S.phase='over';S.flow=null;S.loser=s;S.gave=true}

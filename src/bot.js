@@ -9,7 +9,7 @@ const {D,CARD}=Core,idx=[0,1,2];
 // 手牌太多時先丟誰：越前面越不想留
 const DULL=['wash','both','look','ice','dbl','liver','spill','flip','kiss','bell'];
 
-// 每一杯大概要喝幾口：看過的就知道，沒看過的取剩下那幾種的平均
+// 每一杯大概要喝多少：看過的就知道，沒看過的取剩下那幾種的平均
 function guess(v,b){
   const known=i=>v.cups[i].k||b.seen[i],pool=[...v.menu],val=k=>D[k][1]*Core.mult(v);
   for(const i of idx){const j=pool.indexOf(known(i));if(j>=0)pool.splice(j,1)}
@@ -67,7 +67,7 @@ function next(v,b){
   const l=idx.filter(i=>Core.canPick(v,i)),{e}=guess(v,b),m=low(l,e),same=l.filter(i=>e[i]===e[m]);
   return go('cup',odds(.08)?any(l):any(same),P.played?900:1300);
 }
-// 酒量 20 到 32 口，每局不一樣，大約八輪分勝負
+// 酒量 20 到 32，每局不一樣，大約八輪分勝負
 const fresh=()=>({cap:Math.floor(R(33,20)),r:0,seen:{}});
 return {next,fresh};
 })();

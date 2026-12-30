@@ -39,7 +39,7 @@ for (let g = 0; g < N; g++) {
   sum.round += S.round - 1; sum.you += S.p[0].lvl; sum.bot += S.p[1].lvl; sum.less += S.p[1].lvl < S.p[0].lvl;
 }
 const f = x => (x / N).toFixed(1);
-console.log(`通過：${N} 局，平均 ${f(sum.round)} 輪酒保認輸；他喝 ${f(sum.bot)} 口，亂按的人喝 ${f(sum.you)} 口`);
+console.log(`通過：${N} 局，平均 ${f(sum.round)} 輪酒保認輸；他喝 ${f(sum.bot)}，亂按的人喝 ${f(sum.you)}`);
 console.log('他出過的牌：', Object.entries(used).map(([k, v]) => `${Core.CARD[k].n} ${f(v)}`).join('、'));
 if (Object.keys(used).length < 10) throw Error('有牌從來不出');
 if (sum.you <= sum.bot) throw Error('酒保比亂按的人還弱');

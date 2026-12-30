@@ -58,7 +58,7 @@ function step(S) {
 
 const GAMES = 3000, ROUNDS = 20;
 let drunk = 0, rounds = 0, water = 0;
-const byStage = [[0, 0], [0, 0], [0, 0]]; // 第 1–3 輪、4–6 輪、7 輪以後：口數、人次
+const byStage = [[0, 0], [0, 0], [0, 0]]; // 第 1–3 輪、4–6 輪、7 輪以後：喝多少、人次
 for (let g = 0; g < GAMES; g++) {
   const S = Core.start({ names: [['甲'], ['乙']] });
   let n = 0;
@@ -78,5 +78,5 @@ for (let g = 0; g < GAMES; g++) {
   drunk += S.p[0].lvl + S.p[1].lvl;
   rounds += S.round * 2;
 }
-console.log(`通過：${GAMES} 局，每局 ${ROUNDS} 輪，平均每人每輪 ${(drunk / rounds).toFixed(1)} 口`);
-console.log('第 1–3 輪、4–6 輪、7 輪以後：', byStage.map(b => (b[0] / b[1]).toFixed(1) + ' 口').join('、'), '；有水的回合', (water / (rounds / 2) * 100).toFixed(0) + '%');
+console.log(`通過：${GAMES} 局，每局 ${ROUNDS} 輪，平均每人每輪 ${(drunk / rounds).toFixed(1)}`);
+console.log('第 1–3 輪、4–6 輪、7 輪以後：', byStage.map(b => (b[0] / b[1]).toFixed(1)).join('、'), '；有水的回合', (water / (rounds / 2) * 100).toFixed(0) + '%');

@@ -149,7 +149,8 @@ for i, (nm, y) in enumerate((("a1", 67), ("a3", 52), ("a5", 37))):
     assert c == 1, nm
 labs = "".join(re.sub(r">[^<]*</div>$", f">{{{{l{i}}}}}</div>", x) for i, x in enumerate(k[3:6]))
 print("洗亂", [l for l in css.split("\n") if "keyframes" in l and "fk" not in l])
-S["deal"] = dict(d=4.2, **pack("deal", g + labs, css))
+assert labs.count("font-size: 26px") == 3
+S["deal"] = dict(d=4.2, **pack("deal", g + labs.replace("font-size: 26px", "font-size: 36px"), css))  # 只剩數字，放大；跟 page.html 的 .lbl 一樣大
 css, k = load("SimpleResult")
 for nm in ("lu", "ld"):
     m = re.search(rf"@keyframes {nm}\{{(.*?)\}}\n", css)
