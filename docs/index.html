@@ -43,7 +43,7 @@ h1,h2,p,ol{margin:0;padding:0;font-size:inherit;font-weight:900}
 .cut #cups,.cut #marks{opacity:0;transition:none}
 #marks{transition:opacity .16s}
 .cp{transition:transform .45s cubic-bezier(.3,.9,.3,1),opacity .3s}.lq{transition:transform .7s cubic-bezier(.4,0,.2,1)}.lq path{transition:fill .5s}
-#fx{position:absolute;inset:0}#fx>*{position:absolute}
+#fx{position:absolute;inset:0;pointer-events:none}#fx>*{position:absolute}
 #fx .lay{inset:0}#fx .lay svg{overflow:visible}
 @keyframes fk{0%,100%{transform:scale(1,1)}22%{transform:scale(.92,1.07)}48%{transform:scale(1.06,.95)}74%{transform:scale(.96,1.04)}}
 .fm{transform-box:fill-box;transform-origin:50% 100%;animation:fk 1.3s ease-in-out infinite}
@@ -180,7 +180,7 @@ h1,h2,p,ol{margin:0;padding:0;font-size:inherit;font-weight:900}
 @keyframes drain{0%,25%{background-position:0 100%}100%{background-position:0 0}}.half .huge.go span{animation:drain 1.5s .6s both}
 .tl{position:absolute;width:110px;margin-left:-55px;text-align:center;font-size:24px;line-height:32px;text-shadow:0 0 8px var(--ink),0 0 3px var(--ink)}.tl.u{transform:rotate(180deg)}.tl.s{font-size:19px;line-height:26px}
 #mid{position:absolute;left:0;right:0;top:50%;height:200px;margin-top:-100px}
-#mid .hit{top:40px;height:120px}
+#mid .hit{top:40px;height:120px}#mid .menu{z-index:1}
 .band{position:absolute;left:calc(0px - var(--ex));right:calc(0px - var(--ex));bottom:0;height:calc(50% - 250px);background:#17100b;border-top:5px solid #d39a55;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 12px var(--B);text-align:center}
 .band.top{bottom:auto;top:0;padding-bottom:var(--T);transform:rotate(180deg)}.band b{font-size:38px;line-height:1.25;font-weight:900}.band p{font-size:19px;line-height:1.35;color:var(--tan)}
 .hot #scene{clip-path:inset(0 calc(0px - var(--ex)) 344px)}.hot #floor{display:none}

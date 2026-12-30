@@ -24,6 +24,7 @@ async def main():
         q = await (await browser.new_context(viewport=SIZE, has_touch=True)).new_page()
         errors, bad = [], set()
         q.on("pageerror", lambda e: errors.append(str(e)))
+        await q.add_init_script("window.FINGER=1")
         await q.goto(PAGE, wait_until="domcontentloaded")
         await q.wait_for_selector("text=連不上線")  # 這裡沒有 Claude 的 room，首頁會說連不上
         bad.update(await q.evaluate(LAYOUT))
@@ -41,6 +42,8 @@ async def main():
                 reload = 1
                 continue
             result = await q.evaluate(TAP, n > 700 and random.random() < .02)
+            if isinstance(result, list):  # 用手指點那個位置，跟真的手機一樣
+                await q.touchscreen.tap(*result)
             await asyncio.sleep(.012)
             idle = idle + 1 if result == "none" else 0
             if idle >= 200:

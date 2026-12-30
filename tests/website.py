@@ -42,6 +42,8 @@ async def play(a, b, bad):
         q = random.choice((a, b))
         bad.update(await q.evaluate(LAYOUT))
         r = await q.evaluate(TAP, n > 500 and random.random() < .03)
+        if isinstance(r, list):  # 用手指點那個位置，跟真的手機一樣
+            await q.touchscreen.tap(*r)
         await asyncio.sleep(.02)
         idle = idle + 1 if r == "none" else 0
         assert idle < 250, "兩邊都沒得按，卡住了"
@@ -62,7 +64,7 @@ async def main():
 
             async def phone():
                 c = await br.new_context(viewport=SIZE, device_scale_factor=1.3, has_touch=True)
-                await c.add_init_script(OPTS)
+                await c.add_init_script(OPTS + ';window.FINGER=1')
                 q = await c.new_page()
                 q.on("pageerror", lambda e: errors.append(str(e)))
                 await q.goto(URL, wait_until="domcontentloaded")
