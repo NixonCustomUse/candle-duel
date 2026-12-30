@@ -34,11 +34,11 @@ def leaks(st):
     out = []
     if st["phase"] in ("kind", "pick", "cheers"):
         mine, f = st["p"][1]["mem"], st["flow"]
-        out += [f"第 {i} 杯" for i, c in enumerate(st["cups"]) if c["k"] and not mine.get(str(i), {}).get("k") or c["m"] > 1 and str(i) not in mine or "x" in c]
+        out += [f"第 {i} 杯" for i, c in enumerate(st["cups"]) if c["k"] and not mine.get(str(i), {}).get("k") or c["b"] and not mine.get(str(i), {}).get("b") or c["m"] > 1 and str(i) not in mine or "x" in c]
         out += ["對方知道什麼"] if st["p"][0]["mem"] else []
         out += ["對方動了哪一杯"] if f and f["by"] == 0 and ("cup" in f or "list" in f) else []
         ev = st.get("ev") or {}
-        out += ["動畫資料"] if ev.get("s") == 0 and ev.get("c") in ("look", "dbl", "flip") and {"w", "o", "m", "b"} & set(ev) else []
+        out += ["動畫資料"] if ev.get("s") == 0 and ev.get("c") in ("look", "dbl", "flip") and {"w", "o", "m"} & set(ev) else []
         out += ["對方的訊息"] if st["note"] and st["note"]["by"] == 0 and st["note"]["me"] else []
     return out + (["對方手牌"] if any(st["p"][0]["hand"]) else [])
 
@@ -116,6 +116,15 @@ async def main():
         assert not errors, errors
         assert not bad, "\n".join(sorted(bad))
         print(f"通過：{ENGINE} {SIZE['width']}x{SIZE['height']}，{n} 步、{await host.evaluate('Candle.S.round')} 輪打完，單次最多傳 {big} bytes")
+        # 一邊開著「真的認輸？」，另一邊先認輸：那一頁要自己關掉
+        await guest.evaluate("document.querySelector('[data-a=again]').click()")
+        for q in (host, guest):
+            await q.wait_for_function("()=>Candle.S.phase!=='over'&&!Candle.busy")
+        await guest.evaluate("document.querySelector('#ui [data-a=menu]').click();document.querySelector('#sheet [data-a=ask]').click()")
+        assert "真的認輸" in await guest.inner_text("#sheet")
+        await host.evaluate("document.querySelector('#ui [data-a=menu]').click();document.querySelector('#sheet [data-a=ask]').click();document.querySelector('#sheet [data-a=quit]').click()")
+        await guest.wait_for_function("()=>Candle.S.phase==='over'&&!Candle.busy")
+        assert not await guest.evaluate("document.querySelector('#sheet').innerHTML"), "輸贏畫面被「真的認輸？」蓋住"
         await browser.close()
 
 

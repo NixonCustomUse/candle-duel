@@ -102,6 +102,17 @@ class Phone:
 LINKED = "()=>Candle.S&&!document.querySelector('#gone')&&!document.querySelector('#lost')"
 
 
+async def ready(port):
+    """牽線伺服器開好了才開始（npx 有時候要先連網路檢查，會很慢）"""
+    for _ in range(240):
+        try:
+            (await asyncio.open_connection("127.0.0.1", port))[1].close()
+            return
+        except OSError:
+            await asyncio.sleep(.5)
+    raise RuntimeError("牽線伺服器沒有啟動")
+
+
 async def main():
     web = http.server.ThreadingHTTPServer(("", WEB), functools.partial(Quiet, directory=DOCS))
     threading.Thread(target=web.serve_forever, daemon=True).start()
@@ -124,7 +135,7 @@ async def main():
 
     try:
         async with async_playwright() as p:
-            await asyncio.sleep(3)
+            await ready(SIGNAL)
             url = f"http://localhost:{WEB}/"
             host, guest = await Phone().boot(p, 9225, url), await Phone().boot(p, 9226, url)
             await host.q.fill("[data-f=me]", "阿凱")

@@ -28,7 +28,7 @@ function checkView(S) {
     if (v.note && (v.note.by === seat ? v.note.you : v.note.me)) throw Error('只給對方看的訊息外洩');
     v.cups.forEach((c, i) => {
       const q = S.p[seat].mem[i];
-      if (c.x || c.k !== (q?.k || null) || c.m !== (q?.m || 1)) throw Error('蓋著的杯子外洩');
+      if (c.x || c.k !== (q?.k || null) || c.b !== (q?.b || null) || c.m !== (q?.m || 1)) throw Error('蓋著的杯子外洩');
     });
   }
 }

@@ -148,15 +148,12 @@ S["clink"] = dict(d=4.8, **pack("clink", g, css))
 css, k = load("S03Deal")
 g = k[2]
 for i, (nm, y) in enumerate((("a1", 67), ("a3", 52), ("a5", 37))):
-    css = one(css, f"@keyframes {nm}{{", f"@keyframes c{i}{{0%,100%{{color:var(--c{i})}}}}\n@keyframes {nm}{{")
+    css = one(css, f"@keyframes {nm}{{", f"@keyframes c{i}{{0%,40%{{color:var(--c{i})}}50%,100%{{color:#f3a9ba}}}}\n@keyframes {nm}{{")
     m = re.search(rf"@keyframes {nm}\{{(?:0|1).*?\n", css)
     css = css.replace(m[0], m[0].replace(f"translateY({y}px)", f"translateY(var(--v{i}))"))
     g, c = re.subn(rf'<g class="t" style="animation-name: {nm};[^"]*">(<path[^>]*?) fill="#f3a9ba"(></path>)(<path[^>]*?) fill="#fbd9e0"(></path>)',
                    rf'<g class="t" style="animation-name: {nm}, c{i}">\1 fill="currentColor"\2\3 fill="#fff" opacity=".55"\4', g)
     assert c == 1, nm
-# 酒有顏色，認得出來：左右兩杯要真的換位置，不能繞一圈又回到原位
-for sg in ("", "-"):
-    css = one(css, f"68%{{transform:translateX({sg}117px)}}75%,100%{{transform:none}}", f"68%{{transform:translateX({sg}117px)}}75%,100%{{transform:translateX({sg}234px)}}")
 labs = "".join(re.sub(r">[^<]*</div>$", f">{{{{l{i}}}}}</div>", x) for i, x in enumerate(k[3:6]))
 print("洗亂", [l for l in css.split("\n") if "keyframes" in l and "fk" not in l])
 assert labs.count("font-size: 26px") == 3

@@ -52,6 +52,17 @@ async def play(a, b, bad):
     raise AssertionError("還沒分出勝負")
 
 
+async def ready(port):
+    """牽線伺服器開好了才開始（npx 有時候要先連網路檢查，會很慢）"""
+    for _ in range(240):
+        try:
+            (await asyncio.open_connection("127.0.0.1", port))[1].close()
+            return
+        except OSError:
+            await asyncio.sleep(.5)
+    raise RuntimeError("牽線伺服器沒有啟動")
+
+
 async def main():
     threading.Thread(target=http.server.ThreadingHTTPServer(("", WEB), functools.partial(Quiet, directory=DOCS)).serve_forever, daemon=True).start()
     signal = subprocess.Popen(os.environ.get("PEERJS", "npx --yes peer@1.0.2").split() + ["--port", str(SIGNAL), "--host", "0.0.0.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -59,7 +70,7 @@ async def main():
     try:
         async with async_playwright() as p:
             br = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"])
-            await asyncio.sleep(3)
+            await ready(SIGNAL)
             errors, bad = [], set()
 
             async def phone():
