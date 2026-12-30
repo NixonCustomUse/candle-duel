@@ -1,4 +1,4 @@
-// 規則引擎：純資料，不碰畫面。S 可以直接存成 JSON。酒量是純數字：杯子上寫多少，醉酒度就加多少，一輪最多 10。
+// 規則引擎：純資料，不碰畫面。S 可以直接存成 JSON。酒量是純數字：杯子上寫多少，醉酒度就加多少，沒有上限。
 const Core=(()=>{
 const D={ // 名稱、數字、顏色。water 喝的是水，不算進酒量
   water:['水',0,'#2f86c9'],s1:['1',1,'#b87410'],s3:['3',3,'#c0562e'],s5:['5',5,'#d11f55'],s10:['10',10,'#5b1fb0']};
@@ -42,8 +42,8 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(C.rnd()*(i+1)
 const has=(S,r)=>S.rules.includes(r);
 const mult=S=>has(S,'x2')?2:has(S,'x3')?3:1;
 const val=(S,c)=>D[c.k][1]*c.m*(c.x||1)*mult(S); // x：被詛咒的那杯是 2
-const water=(S,c)=>c.k==='water'?Math.min(10,3*c.m*(c.x||1)*mult(S)):0; // 是不是水（大於 0 就是）
-const amount=v=>v<=0?'不用喝':String(Math.min(10,v));
+const water=(S,c)=>c.k==='water'?3*c.m*(c.x||1)*mult(S):0; // 是不是水（大於 0 就是）
+const amount=v=>String(Math.max(0,v));
 const free=S=>S.cups.filter(c=>!c.gone&&c.by===null).length;
 const want=p=>p.skip?0:p.both?2:1,left=p=>Math.max(0,want(p)-p.cups.length),pending=S=>left(S.p[0])+left(S.p[1]);
 const name=(S,i)=>S.names[i][(Math.max(1,S.round)-1)%S.names[i].length];
@@ -107,7 +107,7 @@ function use(S,s,c,i){
   if(c==='look'){const list=[i],more=S.cups.map((x,j)=>j).filter(j=>j!==i&&!S.cups[j].gone&&!S.cups[j].open);if(more.length&&hit(L(l,LOOK)))list.push(any(more));S.flow={type:'peek',by:s,list,seen:false}}
   else if(c==='both'){p.both=true;p.luck=hit(L(l,HALF));say(S,s,'',`${nm}要一次拿兩杯`)}
   else if(c==='ice'){p.half=true;p.dry=hit(L(l,DRY));say(S,s,'',`${nm}這輪只喝一半`)}
-  else if(c==='spill'){cup.gone=true;p.skip=true;const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push('look');say(S,s,`打翻了「${D[cup.k][0]}」，這輪不用喝`,`${nm}打翻${cn}，這輪不喝`);advance(S)}
+  else if(c==='spill'){cup.gone=true;p.skip=true;const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push('look');say(S,s,`打翻了「${water(S,cup)?'水':amount(val(S,cup))}」，這輪不用喝`,`${nm}打翻${cn}，這輪不喝`);advance(S)}
   else if(c==='flip'){S.flow={type:'call',by:s,cup:i,l}}
   else if(c==='wash'){p.hand=p.hand.map(anyCard);const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push(anyCard());say(S,s,'',`${nm}把手牌全換了`)}
   else if(c==='liver'){p.liver=l;say(S,s,'',`${nm}請了天使`)}
@@ -117,14 +117,14 @@ function use(S,s,c,i){
 }
 function reveal(S){
   S.phase='reveal';S.flow=S.note=null;
-  const used=[0,0],raw=S.p.map((p,i)=>{let n=p.cups.reduce((a,i)=>a+val(S,S.cups[i]),0);if(p.both&&p.luck||p.half)n=Math.ceil(n/2);if(p.dry)n=0;const b=p.buff.reduce((a,x)=>a+x.n,0);if(p.cups.length&&n>0){used[i]=b;n=Math.max(0,n+b)}return n});
+  const raw=S.p.map((p,i)=>{let n=p.cups.reduce((a,i)=>a+val(S,S.cups[i]),0);if(p.both&&p.luck||p.half)n=Math.ceil(n/2);if(p.dry)n=0;const b=p.buff.reduce((a,x)=>a+x.n,0);return p.cups.length&&n>0?Math.max(0,n+b):n});
   let got=[...raw];
   if(has(S,'decree'))got=got.map((n,i)=>n-raw[1-i]);
   const mine=[...got];
   S.p.forEach((p,i)=>{if(p.kiss&&mine[i]>0){got[i]-=mine[i];got[1-i]+=mine[i]}});
-  S.res=got.map((n,i)=>({b:used[i],n:Math.max(0,Math.min(10,n)),w:Math.min(10,S.p[i].cups.reduce((a,j)=>a+water(S,S.cups[j]),0))}));
-  S.last={round:S.round,cups:S.cups.map(c=>({k:c.k,m:c.m,x:c.x||1,v:Math.min(99,val(S,c)),w:water(S,c),gone:c.gone})),extra:S.extra,decree:has(S,'decree'),
-    p:S.p.map((p,i)=>({cups:[...p.cups],from:p.lvl,n:S.res[i].n,w:S.res[i].w,b:S.res[i].b,both:p.both,luck:p.luck,half:p.half,dry:p.dry,skip:p.skip,kiss:p.kiss,threw:Math.max(0,mine[i])}))};
+  S.res=got.map((n,i)=>({n:Math.max(0,n),w:S.p[i].cups.reduce((a,j)=>a+water(S,S.cups[j]),0)}));
+  // 結算畫面要用的：每杯多少，每個人拿了哪幾杯、原本醉酒度、這輪加多少
+  S.last={round:S.round,cups:S.cups.map(c=>({v:val(S,c),w:water(S,c)})),p:S.p.map((p,i)=>({cups:[...p.cups],from:p.lvl,n:S.res[i].n,w:S.res[i].w,skip:p.skip}))};
   S.p.forEach((p,i)=>{
     p.lvl+=S.res[i].n;p.water+=S.res[i].w;p.coins+=prize(S);
     p.buff=p.buff.map(b=>({n:b.n,t:b.t-1})).filter(b=>b.t>0);
@@ -164,7 +164,7 @@ function act(S,s,type,x){
   else if(type==='peeked'&&f?.type==='peek'){const cn=f.list.map(i=>`{${i}}`).join('和')+(f.list.length>1?'兩杯':'那杯');S.flow=null;say(S,s,'',`${name(S,s)}看過${cn}`)}
   else if(type==='pour'&&S.phase==='kind'&&S.turn===s)S.phase='pick';
   else if(type==='reroll'&&S.phase==='kind'&&S.turn===s&&!S.changed&&p.coins>=wineCost(S,s)){p.coins-=wineCost(S,s);p.wines++;S.changed=true;deal(S)}
-  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`;c.k=(x===1)===yes?'s10':'water';c.open=true;S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${c.k==='water'?'水':' 10'}`,`${name(S,s)}把${cn}變成${c.k==='water'?'水':' 10'}`)}
+  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`,ten=` ${amount(10*mult(S))}`;c.k=(x===1)===yes?'s10':'water';c.open=true;S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${c.k==='water'?'水':ten}`,`${name(S,s)}把${cn}變成${c.k==='water'?'水':ten}`)}
   else if(type==='ready'&&S.phase==='cheers'&&p.cups.length){p.ready=!p.ready;if(S.p.every(q=>q.ready))reveal(S)}
   else if(type==='next'&&S.phase==='reveal'&&(x===undefined||x===S.round))next(S);
   else if(type==='quit'&&S.phase!=='over'){S.phase='over';S.flow=null;S.loser=s;S.gave=true}

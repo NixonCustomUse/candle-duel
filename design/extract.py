@@ -104,7 +104,7 @@ S["ice"] = dict(d=4.8, **pack("ice", k[3], css))
 css, k = load("C03Spill")
 S["spill"] = dict(d=4.4, **pack("spill", k[3], css))
 css, k = load("C04Flip")
-S["flip"] = dict(d=9, **pack("flip", k[3], css))
+S["flip"] = dict(d=9, **pack("flip", one(k[3], 'fill="#fff">10<', 'fill="#fff">{{ten}}<'), css))
 
 css, k = load("C05Wash")
 h = []
