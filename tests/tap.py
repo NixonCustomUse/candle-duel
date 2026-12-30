@@ -19,9 +19,10 @@ TAP = """(giveUp) => {
   }
   const sheet = document.querySelector('#sheet'), never = ['again', 'home', 'no', 'ask', 'quit', 'mute', 'install'];
   const root = sheet.innerHTML ? '#sheet [data-a]' : '#ui [data-a], #marks [data-a]';
+  if (window.FOCUS && sheet.innerHTML) { const x = sheet.querySelector('[data-a=shut]') || sheet.querySelector('.x, .b1'); x.click(); return 'tap'; }
   let list = [...document.querySelectorAll(root)].filter(e => !e.disabled && !never.includes(e.dataset.a) && e.getClientRects().length && reach(e));
   // 選單、說明偶爾才開，不然整局都在看說明
-  if (!sheet.innerHTML && Math.random() < .95) list = list.filter(e => !['menu', 'tricks'].includes(e.dataset.a));
+  if (!sheet.innerHTML && Math.random() < (window.FOCUS ? .999 : .95)) list = list.filter(e => !['menu', 'tricks'].includes(e.dataset.a));
   if (!list.length) return 'none';
   const e = list[Math.floor(Math.random() * list.length)];
   if (window.FINGER) return at(e);

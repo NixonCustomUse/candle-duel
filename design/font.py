@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 src = Path(sys.argv[1])
-text = "".join((ROOT / "src" / f).read_text(encoding="utf-8") for f in ("core.js", "ui.js", "scenes.js", "page.html", "net.js", "web.js", "site.js"))
+text = "".join((ROOT / "src" / f).read_text(encoding="utf-8") for f in ("core.js", "bot.js", "ui.js", "scenes.js", "page.html", "net.js", "web.js", "site.js"))
 keep = {c for c in text if ord(c) > 0x2000} | {chr(i) for i in range(32, 127)} | set("×−·…—")
 out = []
 for w, f in ((900, "900Black/NotoSerifTC_900Black.ttf"), (700, "700Bold/NotoSerifTC_700Bold.ttf")):

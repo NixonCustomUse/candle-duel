@@ -8,6 +8,7 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
    S：畫面演到哪裡。每件事先排進 Q，一件演完才演下一件，兩支手機各演各的，不用互相等 */
 let M=null,S=null,Q=[],busy=false,skip=null,evN=0,seen=-1;
 let me=null; // null 同一支手機；0 開桌的人；1 坐下的人
+let bot=null; // 單人模式：對手酒保記得的事（me 是 0，不連線）
 let conf={n:['',''],me:''},mute=false,saved=null;
 let sel=[null,null],known={},sheet=null,page='home',code='',lobbyKey='',shownRes=0;
 const st=$('#stage'),fx=$('#fx'),ui=$('#ui'),sh=$('#sheet'),marks=$('#marks'),dimEl=$('#dim');
@@ -450,7 +451,17 @@ async function pump(){
     try{await present(ev,prev)}catch(e){console.error(e)}
     skip=null;if(!S)break;if(!Q.length||!['reveal'].includes(S.phase))render();
   }
-  busy=false;lost();save();
+  busy=false;lost();save();botTurn();
+}
+// 單人模式：畫面演完，酒保想一下再動。你在看說明的時候他會等
+let botT=0,botK=null;
+function botTurn(){
+  if(!bot||!M||busy||Q.length)return;
+  const a=Bot.next(Core.view(M,1),bot),key=a&&[M.round,a.k,a.x].join();
+  if(key&&key===botK)return; // 已經在想同一件事，不要重新倒數
+  clearTimeout(botT);botK=key;if(!a)return;
+  const go=()=>{if(sheet&&bot&&M){botT=setTimeout(go,300);return}botK=null;if(!bot||!M||busy||Q.length)return;const ev=step(1,a.k,a.x);if(ev)show(eyes(0),ev)};
+  botT=setTimeout(go,a.wait);
 }
 function show(s,ev){Q.push({s,ev});pump()}
 /** 規則算一步，並記下「剛剛發生什麼」，兩支手機各自照著演 */
@@ -475,11 +486,11 @@ function act(s,k,x){
   const ev=step(s,k,x);if(!ev)return false;
   show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev);return true;
 }
-function begin(){M=Core.start({names:conf.names});awake();Q=[];if(skip)skip();const ev={n:++evN,s:0,x:0,k:'begin',dl:M.phase==='pick'?1:0};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}
+function begin(){botK=null;clearTimeout(botT);if(bot)bot=Bot.fresh();M=Core.start({names:conf.names});awake();Q=[];if(skip)skip();const ev={n:++evN,s:0,x:0,k:'begin',dl:M.phase==='pick'?1:0};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}
 function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M)awake()});
-function home(){if(me!==null||Net.role||Net.want)Net.leave();me=null;M=S=null;Q=[];sheet=null;page='home';saved=null;if(skip)skip();lobbyKey='';save();render()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,code:me===0&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}))}catch{}}
+function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK=null;clearTimeout(botT);M=S=null;Q=[];sheet=null;page='home';saved=null;if(skip)skip();lobbyKey='';save();render()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,bot,code:me===0&&!bot&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}))}catch{}}
 
 /* ---------- 規則、手牌、選單、認輸 ---------- */
 const HOW=['先看三杯各有多少。先選的人可以付硬幣換一組，一輪一次。','全部倒滿再洗亂。先選的挑一杯，對方從剩下的挑。','兩人都按乾杯，碰完杯才揭曉要喝多少。','抽到水就喝 3 口水，醉酒度不變。水不常來。','喝 1 口，醉酒度加 1。越醉，手牌上限越高，牌也越強。','每喝一杯拿一張牌，選杯前出。手牌滿了要丟一張。','每三輪來一次詭計：第一次一條，之後兩條，有人爛醉就三條。','比較醉的人可以付硬幣，把詭計整組換掉。','每輪都會拿到硬幣。換酒、換詭計都是一次比一次貴。','沒有輪數限制，有人認輸才結束。'];
@@ -508,7 +519,7 @@ let share=null;
 function lobby(force){
   if(S)return;
   const host=Net.role==='host',going=!!Net.want||Net.role==='guest',ws=Net.web?Web.status:Net.state,ts=Net.web?[]:Net.tables(),inv=invited()&&page!=='dismiss';
-  const view=host?'table':going?'going':page==='join'?'join':inv&&conf.mode!==1?'inv':'home';
+  const view=host?'table':going?'going':page==='join'?'join':inv?'inv':'home';
   const key=[view,ws,Net.state,Net.web&&Web.code,inv,conf.mode,JSON.stringify(ts),!!saved,code.length].join();
   if(!force&&key===lobbyKey)return;
   const same=lobbyKey.split(',')[0]===view&&document.activeElement?.tagName==='INPUT';lobbyKey=key;if(same&&!force&&view!=='join')return;
@@ -516,11 +527,12 @@ function lobby(force){
   let top='',p='',L=[{x:X3[0],op:0},{x:140},{x:250}],g='',dark=false;
   const ghost=(x,c='')=>`<svg aria-hidden="true" width="390" height="844" viewBox="0 0 390 844" class="${c}" style="position:absolute;inset:0">${at(x,GHOST)}</svg>`;
   if(view==='home'){
-    const one=conf.mode===1;g=`<div style="position:absolute;inset:0;transform:translateY(${Math.max(0,-G.Y*.62+G.T*.4)}px)">${Scenes.sign}</div>`;
+    const one=conf.mode===1,solo=conf.mode===2;g=`<div style="position:absolute;inset:0;transform:translateY(${Math.max(0,-G.Y*.62+G.T*.4)}px)">${Scenes.sign}</div>`;
     top=`<div id="top"><button type="button" class="b4" ${a('how')}>規則和卡牌</button></div>`;
-    p=`<div class="seg"><button type="button" class="${one?'':'on'}" ${a('mode',0)}>各用各的手機</button><button type="button" class="${one?'on':''}" ${a('mode',1)}>同一支手機</button></div>`;
+    p=`<div class="seg"><button type="button" class="${one||solo?'':'on'}" ${a('mode',0)}>兩支手機</button><button type="button" class="${one?'on':''}" ${a('mode',1)}>同一支手機</button><button type="button" class="${solo?'on':''}" ${a('mode',2)}>單人</button></div>`;
     const back=saved?b2(`接著玩第 ${saved.S.round} 輪`,'resume'):'';
     if(one)p+=mid(`<div class="two fs" style="flex-direction:row">${field('這邊','n0',conf.n[0],'紅席')}${field('對面','n1',conf.n[1],'青席')}</div>`)+`<div class="stack" style="margin-bottom:0;gap:8px">${b1('開始','start')}${back||'<p class="hint">手機平放在兩人中間</p>'}</div>`+AGE;
+    else if(solo)p+=mid(`<div class="fs">${field('你的名字','me',conf.me,'可以不填')}</div>`)+`<div class="stack" style="margin-bottom:0;gap:8px">${b1('跟酒保喝','start')}${back||'<p class="hint">喝茶、喝汽水也能玩</p>'}</div>`+AGE;
     else{
       const t=ts.find(x=>!x.full),off=Net.state!=='on';
       p+=mid(`<div class="fs">${field('你的名字','me',conf.me,'讓對方認得你')}</div>`);
@@ -554,7 +566,7 @@ function tip(t,ms=2600){$('#tip')?.remove();const d=document.createElement('div'
 /* ---------- 斷線 ---------- */
 let gone=0,off=false;
 function lost(){
-  const bad=S&&me!==null&&!Net.partner&&S.phase!=='over';clearTimeout(gone);
+  const bad=S&&me!==null&&!bot&&!Net.partner&&S.phase!=='over';clearTimeout(gone);
   if(!bad){if(off){off=false;$('#lost')?.remove()}return}
   if(off)return;
   gone=setTimeout(()=>{if(!S||me===null||Net.partner)return;off=true;
@@ -579,9 +591,9 @@ const DO={
   sel(x,s){const i=me===null?s:0;if(S.flow)return;sel[i]=sel[i]===+x?null:+x;sfx.tap();render()},unsel(x,s){sel[me===null?s:0]=null;sfx.tap();render()},
   again(){if(me===1)Net.send('again');else begin()},home,no(){},
   mode(x){conf.mode=+x;save();lobby(true)},
-  start(){conf.names=conf.n.map((t,i)=>{const l=t.split(/[、,，;；]+/).map(x=>x.trim()).filter(Boolean);return l.length?l:[['紅席'],['青席']][i]});if(Net.role||Net.want)Net.leave();me=null;save();begin()},
-  resume(){const o=saved;saved=null;M=o.S;evN=Date.now()%1e9;conf.names=M.names;if(o.me===0){me=0;Net.open(M.names[0][0],o.code)}awake();S=eyes(0);shownRes=S.last&&S.phase!=='reveal'?S.last.round:0;if(S.phase==='reveal')show(eyes(0),{n:++evN,s:0,x:0,k:'tap',rv:1});else render()},
-  open(){save();saved=null;Net.open(myName('紅席'))},close(){page='home';Net.leave();lobby(true)},share:doShare,
+  start(){conf.names=conf.n.map((t,i)=>{const l=t.split(/[、,，;；]+/).map(x=>x.trim()).filter(Boolean);return l.length?l:[['紅席'],['青席']][i]});if(Net.role||Net.want)Net.leave();me=bot=null;if(conf.mode===2){me=0;bot={};conf.names=[[myName('你')],['酒保']]}save();begin()},
+  resume(){const o=saved;saved=null;M=o.S;evN=Date.now()%1e9;conf.names=M.names;bot=o.bot||null;if(o.me===0){me=0;if(!bot)Net.open(M.names[0][0],o.code)}awake();S=eyes(0);shownRes=S.last&&S.phase!=='reveal'?S.last.round:0;if(S.phase==='reveal')show(eyes(0),{n:++evN,s:0,x:0,k:'tap',rv:1});else{render();botTurn()}},
+  open(){bot=null;save();saved=null;Net.open(myName('紅席'))},close(){page='home';Net.leave();lobby(true)},share:doShare,
   join(){page='join';code='';lobby(true)},rejoin(){Net.leave();page='join';lobby(true)},back(){page=invited()?'dismiss':'home';if(invited())history.replaceState(null,'',location.pathname+location.search);lobby(true)},
   sitcode(){const c=page==='join'?code:invited();if(c.length!==5)return;save();page='home';Net.sit(c,myName('青席'))},
   sit(x){const t=Net.tables()[+x];if(t){save();Net.join(t.id,myName('青席'))}},
@@ -644,11 +656,11 @@ function boot(d){
   fit();if(d?.conf&&saved)DO.resume();else render();
   Net.start();
   if(Net.web){const c=Net.lastCode();if(c&&!S)Net.sit(c,myName('青席'));addEventListener('hashchange',()=>{page='home';lobby()});return}
-  const seat=Net.lastSeat();if(seat&&!S){const f=Net.on.change;Net.on.change=()=>{f();if(Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=f;Net.join(seat,myName('青席'))}}}
+  const seat=Net.lastSeat();if(seat&&!S){const f=Net.on.change;Net.on.change=()=>{f();if(!M&&Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=f;Net.join(seat,myName('青席'))}}}
 }
 window.Candle={get S(){return S},get M(){return M},get busy(){return busy},
   ...(navigator.webdriver&&{poke(f){new Function('S',f)(M);const ev={n:++evN,s:0,x:0,k:'tap'};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}})}; // 測試用
 const hotr=window.claude?.hot;
-hotr?.snapshot?.(()=>({conf,mute,S:me===1?null:M,me:me===0?0:null}));
+hotr?.snapshot?.(()=>({conf,mute,S:me===1?null:M,me:me===0?0:null,bot}));
 if(hotr?.ready)hotr.ready(boot);else boot(hotr?.data);
 }

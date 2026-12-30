@@ -37,7 +37,7 @@ N.join=(to,nm)=>{Object.assign(N,{role:'guest',nm,to,seated:false,partner:false}
 N.sit=(code,nm)=>{N.role=null;N.want=nm||'青席';ses.set('cx-code',code);tell({id:N.id});N.web.join(code)};
 N.lastCode=()=>ses.get('cx-code');
 N.leave=()=>{N.want='';ses.set('cx-code',null);Object.assign(N,{role:null,to:null,seated:false,partner:false});ses.set('cx-seat',null);tell({at:null,to:null,st:null,ev:null,ack:null,q:null,act:null});if(N.web)setTimeout(()=>{if(!N.role&&!N.want)N.web.close()},150);N.on.change?.()};
-N.push=(st,ev)=>tell({to:N.to,st,ev,ack:N.ack});
+N.push=(st,ev)=>N.role==='host'&&tell({to:N.to,st,ev,ack:N.ack});
 N.busy=()=>N.role==='guest'&&N.ack<N.q;
 N.send=(a,x)=>{if(N.busy())return false;N.q=Math.max(N.q+1,Date.now());tell({q:N.q,act:Number.isInteger(x)?{a,x}:{a}});return true};
 N.lastSeat=()=>ses.get('cx-seat');

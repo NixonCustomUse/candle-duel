@@ -40,11 +40,11 @@ def scripts(names):
 DOCS.mkdir(exist_ok=True)
 DIST.mkdir(exist_ok=True)
 
-claude = page("claude") + art() + scripts(["scenes", "core", "net", "ui"]) + "\n</body>\n</html>\n"
+claude = page("claude") + art() + scripts(["scenes", "core", "bot", "net", "ui"]) + "\n</body>\n</html>\n"
 (DIST / "claude.html").write_text(claude, encoding="utf-8")
 
 vendor = '<script src="vendor/peerjs.min.js"></script>\n<script src="vendor/qrcode.js"></script>\n'
-site = page("site") + vendor + art() + scripts(["scenes", "core", "web", "net", "site", "ui"]) + "\n</body>\n</html>\n"
+site = page("site") + vendor + art() + scripts(["scenes", "core", "bot", "web", "net", "site", "ui"]) + "\n</body>\n</html>\n"
 (DOCS / "index.html").write_text(site, encoding="utf-8")
 shutil.copytree(ROOT / "vendor", DOCS / "vendor", dirs_exist_ok=True)
 for f in (ROOT / "assets").glob("*.png"):
