@@ -53,8 +53,8 @@ const cost=(S,n)=>n*mult(S),swapCost=(S,s)=>cost(S,2+S.p[s].swaps),wineCost=(S,s
 const anyCard=()=>any(['look','look','look','both','both','ice','ice','spill','flip','wash','liver','dbl','dbl','bell','kiss']);
 const say=(S,by,me,you)=>{S.note={by,me,you}};
 
-function start({names}){
-  const S={v:6,names,round:0,first:C.rnd()<.5?0:1,turn:0,phase:'pick',cups:[],rules:[],tricks:0,offer:null,prog:0,extra:null,flow:null,note:null,res:null,last:null,loser:null,gave:false,
+function start({names,limit=0}){ // limit：醉酒度先到這個數字的人輸；0 是無限，喝到有人認輸
+  const S={v:6,names,limit,round:0,first:C.rnd()<.5?0:1,turn:0,phase:'pick',cups:[],rules:[],tricks:0,offer:null,prog:0,extra:null,flow:null,note:null,res:null,last:null,loser:null,gave:false,
     p:[0,1].map(()=>({lvl:0,water:0,coins:3,swaps:0,wines:0,hand:['look','ice'],buff:[]}))};
   return newRound(S);
 }
@@ -148,6 +148,8 @@ function takeRule(S){
 }
 // 結算後直接開始下一輪，不等人
 function next(S){
+  const [a,b]=S.p;
+  if(S.limit&&Math.max(a.lvl,b.lvl)>=S.limit&&a.lvl!==b.lvl){S.phase='over';S.loser=a.lvl>b.lvl?0:1;return} // 同時超標比誰多，一樣多就再來一輪
   S.p.forEach(p=>{const got=p.cups.map(anyCard);if(p.kiss)p.hand=p.hand.slice(0,p.keep);p.hand.push(...got)});
   S.prog+=has(S,'x2')?2:1;
   if(S.prog>=3){S.phase='rule';S.turn=S.p[0].lvl===S.p[1].lvl?1-S.first:S.p[0].lvl>S.p[1].lvl?0:1;S.offer=null;rollRule(S)}else newRound(S);
@@ -184,5 +186,5 @@ function view(S,seat){
   if(!all)v.p[1-seat].luck=v.p[1-seat].dry=false;
   return v;
 }
-return Object.assign(C,{view,D,CUP,CARD,RULE,TIER,start,act,blocked,canAim,canPick,val,water,need,level,tier,room,over,cost,swapCost,wineCost,has,name,mult,amount,prize,left});
+return Object.assign(C,{anyCard,view,D,CUP,CARD,RULE,TIER,start,act,blocked,canAim,canPick,val,water,need,level,tier,room,over,cost,swapCost,wineCost,has,name,mult,amount,prize,left});
 })();

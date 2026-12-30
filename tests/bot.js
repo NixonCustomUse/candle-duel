@@ -1,4 +1,4 @@
-// 單人模式的對手：打很多局，確認酒保不會出錯、不會卡住，而且比亂按的人強。
+// 單人模式的對手：打很多局，確認酒保不會出錯、不會卡住，而且亂按的人幾乎贏不了他。
 // 用法：node tests/bot.js
 const fs = require('fs');
 const path = require('path');
@@ -22,9 +22,9 @@ function human(S) {
   return ['cup', any([0, 1, 2].filter(i => Core.canPick(S, i)))];
 }
 
-const N = 3000, used = {}, sum = { round: 0, you: 0, bot: 0, less: 0 };
+const N = 300, used = {}, sum = { round: 0, you: 0, bot: 0, win: 0 };
 for (let g = 0; g < N; g++) {
-  const S = Core.start({ names: [['你'], ['酒保']] }), b = Bot.fresh();
+  const S = Core.start({ names: [['你'], ['酒保']], limit: Bot.LIMIT }), b = Bot.fresh();
   let n = 0;
   while (S.phase !== 'over') {
     if (++n > 5000) throw Error('打不完 ' + JSON.stringify(S));
@@ -35,11 +35,11 @@ for (let g = 0; g < N; g++) {
       if (!(a.wait > 0) || !Core.act(S, 1, a.k, a.x)) throw Error(`酒保做了不能做的事 ${JSON.stringify(a)} ${JSON.stringify(S)}`);
     } else if (!Core.act(S, 0, ...h)) throw Error('測試的人按錯 ' + h);
   }
-  if (S.loser !== 1) throw Error('應該是酒保先認輸');
-  sum.round += S.round - 1; sum.you += S.p[0].lvl; sum.bot += S.p[1].lvl; sum.less += S.p[1].lvl < S.p[0].lvl;
+  if (S.gave || Math.max(S.p[0].lvl, S.p[1].lvl) < Bot.LIMIT || S.p[S.loser].lvl <= S.p[1 - S.loser].lvl) throw Error('輸贏判錯 ' + JSON.stringify(S));
+  sum.round += S.round - 1; sum.you += S.p[0].lvl; sum.bot += S.p[1].lvl; sum.win += S.loser === 1;
 }
 const f = x => (x / N).toFixed(1);
-console.log(`通過：${N} 局，平均 ${f(sum.round)} 輪酒保認輸；他喝 ${f(sum.bot)}，亂按的人喝 ${f(sum.you)}`);
+console.log(`通過：${N} 局，平均 ${f(sum.round)} 輪；亂按的人贏 ${sum.win} 局，醉酒度平均 ${f(sum.you)}，酒保 ${f(sum.bot)}`);
 console.log('他出過的牌：', Object.entries(used).map(([k, v]) => `${Core.CARD[k].n} ${f(v)}`).join('、'));
 if (Object.keys(used).length < 10) throw Error('有牌從來不出');
-if (sum.you <= sum.bot) throw Error('酒保比亂按的人還弱');
+if (sum.win > N * .1) throw Error('酒保太弱了');

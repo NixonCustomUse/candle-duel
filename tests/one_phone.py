@@ -32,6 +32,8 @@ async def main():
         await q.click(f"[data-a=mode][data-x='{2 if SOLO else 1}']")
         bad.update(await q.evaluate(LAYOUT))
         await q.click("[data-a=start]")
+        if SOLO:  # 從 120 開始，不用等二十幾輪
+            await q.evaluate("Candle.poke('S.p.forEach(p=>p.lvl=120)')")
         idle = reload = 0
         for n in range(20000):
             bad.update(await q.evaluate(LAYOUT))
@@ -43,7 +45,7 @@ async def main():
                 assert now >= was if SOLO else now == was, "重新整理後沒接上"
                 reload = 1
                 continue
-            result = await q.evaluate(TAP, n > (19000 if SOLO else 700) and random.random() < .02)
+            result = await q.evaluate(TAP, not SOLO and n > 700 and random.random() < .02)
             if isinstance(result, list):  # 用手指點那個位置，跟真的手機一樣
                 await q.touchscreen.tap(*result)
             await asyncio.sleep(.012)
