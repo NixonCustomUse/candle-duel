@@ -15,9 +15,14 @@ S=mk(['spill','bell']);ok(play(S,'spill',0)&&Core.act(S,0,'done')&&S.turn===1,'�
 S=mk([]);S.phase='kind';const c=[];while(Core.act(S,0,'reroll'))c.push(S.p[0].coins);ok(c.length===12,`同一輪連換 ${c.length} 次，花費 ${[99,...c].map((x,i,a)=>i?a[i-1]-x:0).slice(1).join('、')}`);
 S=mk(['kiss','kiss']);ok(play(S,'kiss')&&Core.blocked(S,0,'kiss')==='這輪已經用過了','第二張吐給你沒用，不讓你浪費');
 S=mk(['both','ice']);play(S,'both');Core.act(S,0,'cup',0);ok(Core.blocked(S,0,'ice')==='選杯前才能出牌','拿了第一杯就不能再出牌');
-S=mk([]);S.phase='kind';let same=0;for(let i=0;i<3000;i++){const a=S.cups.map(c=>c.k).sort().join();S.p[0].coins=999;S.p[0].wines=0;Core.act(S,0,'reroll');same+=a===S.cups.map(c=>c.k).sort().join()}ok(same===0,'換 3000 次，沒有一次換到一樣的');
+S=mk([]);S.phase='kind';let same=0;for(let i=0;i<3000;i++){const a=S.cups.map(c=>c.k).sort().join();S.p[0].coins=999;S.p[0].wines=0;Core.act(S,0,'reroll');same+=a===S.cups.map(c=>c.k).sort().join()}ok(same===0,'換 3000 次，沒有一次換到一樣的量');
 for(const r of['blind','spirit','curse']){S=mk([]);S.phase='kind';S.rules=[r];for(let i=0;i<300;i++){S.p[0].coins=999;S.p[0].wines=0;if(!Core.act(S,0,'reroll'))throw Error(r)}}ok(1,'有詭計的時候也不會卡住');
-S=mk([]);S.phase='kind';S.rules=['arm'];ok(!Core.act(S,0,'reroll')&&S.p[0].coins===99,'酒被定死的那輪不收錢');
+S=mk([]);S.phase='kind';S.rules=['arm'];Core.act(S,0,'reroll');{const a=S.cups.map(c=>c.b).sort().join();ok(Core.act(S,0,'reroll')&&S.cups.map(c=>c.b).sort().join()!==a&&S.cups.map(c=>c.k).sort().join()==='s10,s10,water','量被詭計定死的那輪，換酒還是會換到別種酒')}
+// 酒和牌
+{let bad=0,mix=0;for(let i=0;i<3000;i++){const S=Core.start({names:[['甲'],['乙']]});bad+=new Set(S.cups.map(c=>c.b)).size!==3||S.cups.some(c=>!Core.CARD[c.b]);const v=Core.view(S,1);bad+=v.cups.some((c,j)=>c.b!==S.cups[j].b||c.k);mix+=S.cups[0].k==='s1'&&S.cups[0].b==='dbl'}ok(!bad&&mix>0,'每輪三種不同的酒，兩邊都看得到是什麼酒，看不到要喝多少')}
+S=mk([]);S.cups.forEach((c,i)=>c.b=['spill','dbl','kiss'][i]);S.p[1].hand=['ice'];Core.act(S,0,'cup',2);Core.act(S,1,'cup',0);Core.act(S,0,'ready');Core.act(S,1,'ready');ok(S.last.cups[2].b==='kiss','結算記得是哪種酒');Core.act(S,0,'next',S.round);ok(S.p[0].hand.join()==='kiss'&&S.p[1].hand.join()==='ice,spill','喝了哪種酒，就拿到那張牌');
+S=mk(['spill']);S.cups.forEach((c,i)=>c.b=['spill','dbl','kiss'][i]);S.p[0].lvl=0;play(S,'spill',0);Core.act(S,0,'done');Core.act(S,1,'cup',1);Core.act(S,1,'ready');Core.act(S,1,'next',S.round);ok(S.p[0].hand.length===0&&S.p[1].hand.join()==='dbl','沒喝就沒有牌');
+{const o=Core.start({names:[['甲'],['乙']]});o.v=6;o.cups.forEach(c=>delete c.b);Core.mend(o);ok(o.v===7&&new Set(o.cups.map(c=>c.b)).size===3,'舊的存檔也接得起來')}
 // 保密：同一張牌用在不同杯子、硬幣翻出不同結果，對方那邊拿到的資料要一字不差
 const seen=(c,x,call,r)=>{const S=mk([c,'ice']);Core.rnd=()=>r;const out=[];const snap=()=>out.push(JSON.stringify(Core.view(S,1)));
   Core.act(S,0,'play',0);snap();Core.act(S,0,'cup',x);snap();if(c==='look')Core.act(S,0,'peeked');if(c==='flip')Core.act(S,0,'call',call);snap();Core.act(S,0,'cup',2);snap();Core.act(S,1,'cup',1);snap();return out.join('\n')};

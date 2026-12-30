@@ -10,6 +10,8 @@ const go=(k,x,wait=1200)=>({k,x,wait:Math.round(wait*(.8+rnd()*.5))});
 // 一張牌在每一級值多少：划算超過這個數才出，不然留著；手牌滿了先丟最不值錢的
 const WORTH={wash:[0.3,0.3,0.3,0.3],look:[1.3,1.6,1.8,2.1],both:[1.6,2.1,2.6,3.1],liver:[1,1.6,2.1,2.6],ice:[3.1,3.6,4.4,5.2],spill:[5.2,6.5,7.8,9.1],flip:[5.2,6.5,7.8,9.1],bell:[6.5,7.8,9.1,10.4],dbl:[9.2,16.8,25.2,33.6],kiss:[14.7,16.8,25.2,33.6]};
 const worth=(S,s,c)=>WORTH[c][Core.level(S,s)-1];
+// 喝了這種酒會多一張牌，值多少
+const GAIN=1,gain=(S,s,b)=>GAIN*worth(S,s,b)*(S.p[s].hand.length>=Core.room(S,s)?.35:1);
 const dull=(S,s)=>{const h=S.p[s].hand;return h.reduce((a,c,i)=>worth(S,s,c)<worth(S,s,h[a])?i:a,0)};
 const copy=S=>({...S,cups:S.cups.map(c=>({...c})),p:S.p.map(p=>{const mem={};for(const i in p.mem)mem[i]={...p.mem[i]};return {...p,mem,hand:[...p.hand],cups:[...p.cups],used:[...p.used],buff:p.buff.map(x=>({...x}))}}),flow:S.flow&&{...S.flow}}); // 試打用的複本，比 structuredClone 快很多
 
@@ -29,7 +31,7 @@ function quick(S,s){
   if(f&&f.type==='peek')return ['peeked'];
   if(f&&f.type==='call')return ['call',S.cups[f.cup].by===1-s?back?0:1:p.kiss?1:0];
   if(!f&&Core.over(S,s))return ['toss',dull(S,s)];
-  const {known,e,gap}=guess(S,s),fr=idx.filter(i=>!S.cups[i].gone&&S.cups[i].by===null),lowest=l=>l.reduce((a,i)=>a<0||e[i]<e[a]||e[i]===e[a]&&odds(.5)?i:a,-1);
+  const {known,e,gap}=guess(S,s),fr=idx.filter(i=>!S.cups[i].gone&&S.cups[i].by===null),lowest=(l,g=()=>0)=>l.reduce((a,i)=>a<0||e[i]-g(i)<e[a]-g(a)||e[i]-g(i)===e[a]-g(a)&&odds(.5)?i:a,-1),card=i=>gain(S,s,S.cups[i].b);
   if(f){
     const l=idx.filter(i=>Core.canAim(S,i)),mine=l.filter(i=>S.cups[i].by===null),h=l.filter(i=>S.cups[i].by===1-s),dark=mine.filter(i=>!known(i));
     if(f.c==='look')return ['cup',any(dark.length?dark:l)];
@@ -43,7 +45,7 @@ function quick(S,s){
     for(let i=0;i<p.hand.length;i++)if(odds(want[p.hand[i]])&&!Core.blocked(S,s,p.hand[i]))return ['play',i];
   }
   if(p.skip)return ['done'];
-  const l=idx.filter(i=>Core.canPick(S,i));return ['cup',p.kiss?l.sort((a,b)=>e[b]-e[a])[0]:lowest(l)]; // 吐給對方的話，當然拿最多的
+  const l=idx.filter(i=>Core.canPick(S,i));return ['cup',p.kiss?l.sort((a,b)=>e[b]+card(b)-e[a]-card(a))[0]:lowest(l,card)]; // 吐給對方的話，當然拿最多的
 }
 // 把看不到的補成一種可能：先補原本的酒，再補你偷偷做的事
 function imagine(v,s){
@@ -64,7 +66,7 @@ function imagine(v,s){
       }
     }
     // 你看過某一杯，又選了它（或沒選它），就透露了那杯好不好
-    const w=i=>D[cups[i].k][1]*cups[i].m,seen=live.filter(i=>his[i]?.k);
+    const w=i=>D[cups[i].k][1]*cups[i].m-gain(S,o,cups[i].b),seen=live.filter(i=>his[i]?.k);
     if(!took.length||seen.every(i=>{const r=idx.filter(j=>j!==i),avg=(w(r[0])+w(r[1]))/2;return took.includes(i)!==!!O.kiss?w(i)<=avg:w(i)>=avg}))break;
   }
   if(Core.has(S,'curse'))any(S.cups).x=2;
@@ -82,6 +84,7 @@ function play(S,s){
   if(S.phase!=='reveal')return 0;
   const [m,h]=[S.p[s].lvl,S.p[1-s].lvl],L=S.limit;
   let g=(h-from[1-s])-(m-from[s])+(S.p[s].liver?S.p[s].liver*1.6:0)-(S.p[1-s].liver?S.p[1-s].liver*1.6:0);
+  const got=q=>S.p[q].cups.reduce((a,i)=>a+gain(S,q,S.cups[i].b),0);g+=got(s)-got(1-s);
   if(L){if(m>=L&&m>h)g-=60+m-h;else if(h>=L&&h>m)g+=60}
   return g;
 }
@@ -124,7 +127,7 @@ function next(v,b,s=1){
   if(ph==='kind'){
     if(v.turn!==s)return null;
     const sum=v.menu.reduce((a,k)=>a+D[k][1],0),wild=v.menu.includes('s10'),want=P.lvl>O.lvl+8?!wild:P.lvl<O.lvl-8?wild:sum>=13;
-    return want&&!Core.fixed(v)&&P.coins>=Core.wineCost(v,s)+2?go('reroll'):go('pour');
+    return want&&P.coins>=Core.wineCost(v,s)+2?go('reroll'):go('pour');
   }
   if(ph==='cheers')return P.cups.length&&!P.ready?go('ready',undefined,1000):null;
   if(f){

@@ -38,7 +38,7 @@ def leaks(st):
         out += ["對方知道什麼"] if st["p"][0]["mem"] else []
         out += ["對方動了哪一杯"] if f and f["by"] == 0 and ("cup" in f or "list" in f) else []
         ev = st.get("ev") or {}
-        out += ["動畫資料"] if ev.get("s") == 0 and ev.get("c") in ("look", "dbl", "flip") and {"w", "o", "m"} & set(ev) else []
+        out += ["動畫資料"] if ev.get("s") == 0 and ev.get("c") in ("look", "dbl", "flip") and {"w", "o", "m", "b"} & set(ev) else []
         out += ["對方的訊息"] if st["note"] and st["note"]["by"] == 0 and st["note"]["me"] else []
     return out + (["對方手牌"] if any(st["p"][0]["hand"]) else [])
 
