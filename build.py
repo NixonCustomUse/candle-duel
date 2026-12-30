@@ -4,6 +4,7 @@
 docs/             網站（GitHub Pages 用）。用桌號和 QR code 連線，不用帳號
 dist/claude.html  放在 Claude artifact 上的單一檔案，用 Claude 的 room 連線
 """
+import base64
 import hashlib
 import json
 import re
@@ -22,7 +23,14 @@ def page(keep):
     """只留下 keep（site 或 claude）那一份的區塊"""
     drop = "claude" if keep == "site" else "site"
     html = re.sub(rf"<!--{drop}-->.*?<!--/{drop}-->\n", "", read("page.html"), flags=re.S)
+    html = html.replace("/*FONT*/", read("font.css"))
     return re.sub(rf"<!--/?{keep}-->\n", "", html)
+
+
+def art():
+    """吧台的兩張底圖直接放進檔案裡"""
+    pic = lambda n: "data:image/webp;base64," + base64.b64encode((ROOT / "design" / n).read_bytes()).decode()
+    return f'<script>\nconst ART={{lit:"{pic("bar-lit.webp")}",dark:"{pic("bar-dark.webp")}"}};\n</script>\n'
 
 
 def scripts(names):
@@ -32,11 +40,11 @@ def scripts(names):
 DOCS.mkdir(exist_ok=True)
 DIST.mkdir(exist_ok=True)
 
-claude = page("claude") + scripts(["core", "net", "hands", "ui"]) + "\n</body>\n</html>\n"
+claude = page("claude") + art() + scripts(["scenes", "core", "net", "ui"]) + "\n</body>\n</html>\n"
 (DIST / "claude.html").write_text(claude, encoding="utf-8")
 
 vendor = '<script src="vendor/peerjs.min.js"></script>\n<script src="vendor/qrcode.js"></script>\n'
-site = page("site") + vendor + scripts(["core", "web", "net", "hands", "ui", "site"]) + "\n</body>\n</html>\n"
+site = page("site") + vendor + art() + scripts(["scenes", "core", "web", "net", "site", "ui"]) + "\n</body>\n</html>\n"
 (DOCS / "index.html").write_text(site, encoding="utf-8")
 shutil.copytree(ROOT / "vendor", DOCS / "vendor", dirs_exist_ok=True)
 for f in (ROOT / "assets").glob("*.png"):
@@ -44,7 +52,7 @@ for f in (ROOT / "assets").glob("*.png"):
 (DOCS / "manifest.webmanifest").write_text(json.dumps({
     "name": "燭影對飲", "short_name": "燭影對飲", "description": "兩個人的拼酒遊戲",
     "lang": "zh-Hant", "start_url": "./", "scope": "./", "display": "standalone",
-    "orientation": "portrait", "background_color": "#0e0909", "theme_color": "#0e0909",
+    "orientation": "portrait", "background_color": "#120b08", "theme_color": "#120b08",
     "icons": [
         {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
         {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},

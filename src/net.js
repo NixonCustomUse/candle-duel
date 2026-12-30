@@ -9,7 +9,9 @@ const ses={get:k=>{try{return sessionStorage.getItem(k)}catch{return null}},set:
 N.id=ses.get('cx-id')||Math.random().toString(36).slice(2,12);ses.set('cx-id',N.id);
 const tell=p=>N.room?.presence(p).catch(()=>{});
 const others=()=>(N.room?.peers()||[]).filter(p=>!p.sameTab&&p.kind!=='agent'&&p.presence&&typeof p.presence.id==='string');
-N.tables=()=>others().filter(p=>p.presence.at==='host').map(p=>({id:p.presence.id,nm:clean(p.presence.nm)||'無名氏',mine:p.presence.to===N.id,full:!!p.presence.to&&p.presence.to!==N.id}));
+// 位子上的人還在，才算坐滿；整頁關掉再開的人身分會換新的，要讓他坐回去
+const taken=v=>!!v.to&&v.to!==N.id&&others().some(p=>p.presence.at==='guest'&&p.presence.id===v.to);
+N.tables=()=>others().filter(p=>p.presence.at==='host').map(p=>({id:p.presence.id,nm:clean(p.presence.nm)||'無名氏',mine:p.presence.to===N.id,full:taken(p.presence)}));
 function look(){
   if(N.web?.status==='full'&&(N.want||N.role==='guest')){N.want='';N.role=null;ses.set('cx-code',null);N.on.full?.();return}
   const ps=others();
@@ -24,7 +26,7 @@ function look(){
   }else if(N.role==='guest'){
     const h=ps.find(p=>p.presence.at==='host'&&p.presence.id===N.to),v=h?.presence;
     N.partner=!!v&&v.to===N.id;
-    if(v&&v.to&&v.to!==N.id&&!N.seated){N.leave();N.on.full?.();return}
+    if(v&&!N.seated&&taken(v)){N.leave();N.on.full?.();return}
     if(N.partner&&v.st){N.seated=true;N.ack=typeof v.ack==='number'?v.ack:0;N.on.state?.(clean(v.st),clean(v.ev))}
   }
   N.on.change?.();

@@ -1,69 +1,116 @@
-"""Claude artifact 版的連線測試：開兩個分頁，用 mock_room.js 假裝 Claude 的 room，隨機打到有人認輸。
+"""Claude artifact 版的測試：用 mock_room.js 假裝 Claude 的 room，開兩個分頁隨機打到有人認輸，
+每一步都檢查排版，並確認對方手牌和蓋著的杯子沒有傳出去。最後測斷線再回來。
 
 需要：pip install playwright，並安裝 Chromium（playwright install chromium）。
-用法：python3 tests/two_phones.py
+用法：python3 tests/two_phones.py [寬x高] [chromium 或 webkit]
 已經裝了 Chrome 的話，可以用環境變數 CHROME 指定執行檔路徑。
 """
 import asyncio
+import functools
+import http.server
+import json
 import os
 import random
 import sys
+import threading
 from pathlib import Path
 
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
-from tap import TAP  # noqa: E402
+from tap import LAYOUT, TAP  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGE = (ROOT / "dist" / "claude.html").as_uri()
 MOCK = str(ROOT / "tests" / "mock_room.js")
+SIZE = dict(zip(("width", "height"), map(int, (sys.argv[1] if len(sys.argv) > 1 else "390x844").split("x"))))
+ENGINE = sys.argv[2] if len(sys.argv) > 2 else "chromium"
 
 # 客人那個分頁不共用 localStorage，才像真的兩支手機
 NO_STORAGE = "Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem(){},removeItem(){}}})"
 
 
-async def main():
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
-        ctx = await browser.new_context(viewport={"width": 390, "height": 760})
-        await ctx.add_init_script(path=MOCK)
-        host, guest = await ctx.new_page(), await ctx.new_page()
-        await guest.add_init_script(NO_STORAGE)
-        errors = []
-        for q in (host, guest):
-            q.on("pageerror", lambda e: errors.append(str(e)))
-            await q.goto(PAGE, wait_until="domcontentloaded")
+def leaks(st):
+    """傳給客人（座位 1）的資料裡，有沒有他不該知道的東西"""
+    out = []
+    if st["phase"] in ("kind", "pick", "cheers"):
+        peek = st["flow"]["list"] if st["flow"] and st["flow"]["type"] == "peek" and st["flow"]["by"] == 1 else []
+        out += [f"第 {i} 杯" for i, c in enumerate(st["cups"]) if c["k"] and not (c["gone"] or c["open"] or i in peek)]
+    return out + (["對方手牌"] if any(st["p"][0]["hand"]) else [])
 
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+async def main():
+    # 用本機網址開，兩個分頁才能互通（WebKit 不讓 file:// 互通）
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT / "dist"))
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    page = f"http://127.0.0.1:{web.server_port}/claude.html"
+    async with async_playwright() as p:
+        browser = await (p.webkit.launch() if ENGINE == "webkit" else p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"]))
+        ctx = await browser.new_context(viewport=SIZE, has_touch=True)
+        await ctx.add_init_script(path=MOCK)
+        errors, bad = [], set()
+
+        async def phone(storage=True):
+            q = await ctx.new_page()
+            if not storage:
+                await q.add_init_script(NO_STORAGE)
+            q.on("pageerror", lambda e: errors.append(str(e)))
+            q.on("console", lambda m: errors.append(m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to load" not in m.text else None)
+            await q.goto(page, wait_until="domcontentloaded")
+            return q
+
+        async def sit(q):
+            await q.bring_to_front()
+            await q.fill("[data-f=me]", "乙")
+            await q.click("[data-a=sit]")
+            await q.wait_for_function("()=>Candle.S")
+
+        host, guest = await phone(), await phone(False)
         await host.bring_to_front()
-        await host.fill("#nm", "甲")
-        await host.click("#open")
-        await guest.bring_to_front()
-        await guest.fill("#nm", "乙")
-        await guest.click("[data-sit]")
-        await asyncio.sleep(.5)
+        await host.fill("[data-f=me]", "甲")
+        await host.click("[data-a=open]")
+        await sit(guest)
 
         idle = 0
-        for n in range(5000):
+        for n in range(6000):
             q = random.choice((host, guest))
-            await q.bring_to_front()
-            await asyncio.sleep(.02)
-            result = await q.evaluate(TAP, random.random() < .08)
+            if ENGINE == "chromium":
+                await q.bring_to_front()
+            bad.update(await q.evaluate(LAYOUT))
+            if n == 150:  # 客人整頁關掉再開，要能坐回去接著玩
+                before = await host.evaluate("Candle.M.round")
+                await guest.close()
+                guest = await phone(False)
+                await sit(guest)
+                assert await guest.evaluate("Candle.S.round") >= before, "回來之後牌局不見了"
+                continue
+            result = await q.evaluate(TAP, n > 700 and random.random() < .02)
+            await asyncio.sleep(.012)
             idle = idle + 1 if result == "none" else 0
-            assert idle < 100, "兩邊都沒得按，卡住了"
+            if idle >= 200:
+                raise AssertionError(f"兩邊都沒得按，卡住了：{await host.evaluate('JSON.stringify(Candle.M)')}")
             if result == "over":
                 break
         else:
-            raise AssertionError("5000 步還沒分出勝負")
+            raise AssertionError("6000 步還沒分出勝負")
 
         ends = []
         for q in (host, guest):
             await q.bring_to_front()
-            await asyncio.sleep(.4)
-            ends.append(await q.inner_text(".sc:not(.top) .big"))
-        assert sorted(ends) == ["你認輸了", "你贏了"], ends
+            await q.wait_for_function("()=>Candle.S.phase==='over'&&!Candle.busy")
+            ends.append(await q.inner_text(".bigt"))
+        assert sorted(ends) == sorted(["認輸了", "你贏了"]), ends
+        sent = [json.loads(s) for s in await host.evaluate("window.__sent")]
+        assert not [x for s in sent for x in leaks(s)], "傳出去的資料裡有不該給對方看的東西"
+        big = await host.evaluate("window.__max")
+        assert big < 4000, f"單次傳輸 {big} bytes，太大"
         assert not errors, errors
-        print(f"通過：{n} 步打完，桌主「{ends[0]}」，客人「{ends[1]}」")
+        assert not bad, "\n".join(sorted(bad))
+        print(f"通過：{ENGINE} {SIZE['width']}x{SIZE['height']}，{n} 步、{await host.evaluate('Candle.S.round')} 輪打完，單次最多傳 {big} bytes")
         await browser.close()
 
 

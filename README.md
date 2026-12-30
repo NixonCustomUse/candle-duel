@@ -1,19 +1,20 @@
 # 燭影對飲
 
-兩個人的拼酒網頁遊戲。三個蓋住的酒杯洗亂後輪流選，偷看、出牌、互相騙，碰杯後揭曉要喝幾口。沒有輪數限制，喝到有人認輸為止。
+兩個人的拼酒網頁遊戲。三個倒得一樣滿的 shot glass 洗亂後輪流選，偷看、出牌、互相騙，碰杯後揭曉要喝幾口。沒有輪數限制，喝到有人認輸為止。
 
-酒保是一雙白手套，只在出牌和改規矩時從黑暗裡伸出來。
+酒保是一雙白手套，只在出牌和詭計發動時從黑暗裡伸出來。
 
 ## 怎麼玩
 
 每人倒一杯酒，旁邊再放一杯水。
 
-1. 三杯先公開裡面有什麼（1 口、3 口、半杯、一整杯或水），再洗亂蓋住。
+1. 三杯先公開裡面有什麼（1 口、3 口、半杯、一整杯或水）。先選的人可以付硬幣換一組，一輪一次。之後全部倒滿，再洗亂。
 2. 輪流當先選的人。先選的挑一杯，對方從剩下的挑。
-3. 選杯前可以出牌。喝 1 口，醉酒度加 1；醉酒度決定能出哪些牌，越高效果越強。
+3. 選杯前可以出牌。喝 1 口，醉酒度加 1；醉酒度分四級（清醒、微醺、醉了、爛醉），手牌上限是 3、4、5、6 張，牌的機率和效果也跟著升。
 4. 兩人都按乾杯，碰杯後揭曉。揭曉多少就喝多少，一輪最多一整杯。
 5. 揭曉是水就喝 3 口水，不算進醉酒度。水不常來（一成，喝多了最多兩成五）。
-6. 每三輪改一次規矩，第二次起新規矩和上一條同時生效。醉酒度比較高的人可以花硬幣換掉新規矩，一次比一次貴。
+6. 每三輪來一次詭計：第一次一條，之後兩條，有人爛醉就三條。比較醉的人可以付硬幣整組換掉，一次比一次貴。
+7. 結算完直接開始下一輪，不用等對方。隨時可以認輸。
 
 前幾輪每人大約喝 3 到 4 口，後面會到 5 口，兩輪就差不多一杯。裝茶或汽水也能玩。
 
@@ -35,10 +36,13 @@ src/page.html         版面和樣式
 src/core.js           規則引擎：純資料，不碰畫面
 src/net.js            兩支手機之間的約定：誰算規則、傳什麼
 src/web.js            網站版的連線（WebRTC）
-src/hands.js          白手套的圖
 src/ui.js             畫面、動畫、聲音、操作
+src/scenes.js         每張牌、每條詭計、碰杯和喝酒的動畫，由 design/extract.py 產生
+src/font.css          裁過的中文字型，由 design/font.py 產生
 src/site.js, sw.js    加到主畫面、離線快取
-assets/               圖示和分享預覽圖
+design/boards/        設計稿：動畫的原始檔，要改動作就改這裡
+design/bar-*.webp     吧台背景（亮、暗）
+assets/               圖示和分享預覽圖，由 design/icons.py 產生
 vendor/               PeerJS、qrcode-generator（都是 MIT 授權）
 tests/                測試
 ```
@@ -48,6 +52,8 @@ tests/                測試
 ```
 python3 build.py
 ```
+
+改了設計稿要先跑 `python3 design/extract.py`；遊戲裡加了新的字要先跑 `python3 design/font.py`（用法寫在檔案開頭）。
 
 在自己電腦上看網站：
 
@@ -60,10 +66,11 @@ python3 -m http.server -d docs 8000
 ```
 node tests/sim.js             規則引擎：隨機對局，檢查不會卡死、祕密不外洩
 python3 tests/website.py      網站版：兩個瀏覽器真的用 WebRTC 連線打完整局
-python3 tests/two_phones.py   Claude 版：用假的 room 連線打完整局
+python3 tests/two_phones.py   Claude 版：用假的 room 連線打完整局，中途斷線再回來
+python3 tests/one_phone.py    同一支手機：打完整局，中途重新整理
 ```
 
-後兩個需要 Playwright 和 Chromium。
+後三個需要 Playwright。每一步都會檢查有沒有字超出或疊在一起；後面可以加螢幕大小和瀏覽器核心，例如 `python3 tests/one_phone.py 390x664 webkit`。
 
 ## 連線怎麼運作
 
@@ -76,9 +83,12 @@ python3 tests/two_phones.py   Claude 版：用假的 room 連線打完整局
 都在 `src/core.js`：
 
 - `CARD`：每張牌的醉酒度門檻和效果
-- `RULE`：怪規矩
+- `TIER`：醉意四級的門檻和手牌上限
+- `RULE`：詭計
 - `deal()`：每輪三杯的組合，和水出現的機率
 
 ## 致謝
 
 玩法參考《酒鬼女神的酒詭》（PUKEY GODDESS SHOT TRICK）。名稱、文字、美術和程式都是重新做的，沒有使用原作的素材。
+
+字型是 [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC)，SIL Open Font License 1.1。

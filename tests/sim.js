@@ -10,7 +10,7 @@ const chance = p => Math.random() < p;
 
 function check(S) {
   for (const p of S.p) {
-    if (p.lvl < 0 || !Number.isInteger(p.lvl) || p.coins < 0 || p.hand.length > 7) throw Error('數值不合法 ' + JSON.stringify(S));
+    if (p.lvl < 0 || !Number.isInteger(p.lvl) || p.coins < 0 || p.hand.length > 9) throw Error('數值不合法 ' + JSON.stringify(S));
   }
   const taken = S.p.flatMap(p => p.cups);
   if (new Set(taken).size !== taken.length) throw Error('同一杯被拿兩次 ' + JSON.stringify(S));
@@ -21,7 +21,7 @@ function checkView(S) {
   for (const seat of [0, 1]) {
     const v = Core.view(S, seat);
     if (v.p[1 - seat].hand.some(c => c !== null)) throw Error('手牌外洩');
-    if (S.phase !== 'pick' && S.phase !== 'cheers') continue;
+    if (!['kind', 'pick', 'cheers'].includes(S.phase)) continue;
     v.cups.forEach((c, i) => {
       const peeking = S.flow?.type === 'peek' && S.flow.by === seat && S.flow.list.includes(i);
       if ((c.k || c.x) && !c.gone && !c.open && !peeking) throw Error('蓋著的杯子外洩');
@@ -36,19 +36,22 @@ function step(S) {
     return cups.length && chance(.95) ? Core.act(S, f.by, 'cup', any(cups)) : Core.act(S, f.by, 'cancel');
   }
   if (f?.type === 'peek') return Core.act(S, f.by, 'peeked');
+  if (f?.type === 'call') return Core.act(S, f.by, 'call', any([0, 1]));
+  if (S.phase === 'pick') for (const s of [0, 1]) if (Core.over(S, s)) return Core.act(S, s, 'toss', 0);
   switch (S.phase) {
+    case 'kind':
+      if (chance(.2)) Core.act(S, S.turn, 'reroll');
+      return Core.act(S, S.turn, 'pour');
     case 'pick': {
       const s = S.turn;
-      if (chance(.1)) Core.act(S, s, 'reroll');
       const playable = S.p[s].hand.map((c, i) => i).filter(i => !Core.blocked(S, s, S.p[s].hand[i]));
       if (playable.length && chance(.4)) return Core.act(S, s, 'play', any(playable));
       return Core.act(S, s, 'cup', any([0, 1, 2].filter(i => Core.canPick(S, i))));
     }
     case 'cheers': return Core.act(S, S.p[0].ready ? 1 : 0, 'ready');
-    case 'reveal': return Core.act(S, S.p[0].ready ? 1 : 0, 'next');
-    case 'discard': return Core.act(S, S.p[0].hand.length > Core.HAND ? 0 : 1, 'toss', 0);
+    case 'reveal': return Core.act(S, any([0, 1]), 'next');
     case 'rule':
-      if (chance(.3)) Core.act(S, S.turn, 'swap');
+      if (chance(.3)) Core.act(S, S.turn, 'swap', 0);
       return Core.act(S, S.turn, 'accept');
   }
 }
