@@ -16,7 +16,7 @@ const CARD={
   spill:{n:'打翻',lv:0,go:1,aim:1,t:l=>'打翻一杯，不用喝'+(l<2?'':l<3?'，一半機率拿一張點火':`，再拿${l>3?'兩':'一'}張點火`)},
   flip:{n:'擲硬幣',lv:0,aim:1,t:l=>`喊水或 10，${L(l,SIDE)}% 成真`},
   wash:{n:'洗手牌',lv:0,t:l=>'其他手牌全換掉'+(l<2?'':l<3?'，一半機率多拿一張':`，多拿${l>3?'兩':'一'}張`)},
-  dbl:{n:'加倍',lv:10,aim:1,t:l=>`選一杯，變成${['','兩','三','四'][Math.max(1,l-1)]}杯`},
+  dbl:{n:'加倍',lv:0,aim:1,t:l=>`選一杯，×${l+1}`},
   bell:{n:'催眠',lv:10,go:1,t:l=>l>3?'對方一定喝兩杯':`${L(Math.max(2,l),TRAP)}% 讓對方喝兩杯`},
   kiss:{n:'吐給你',lv:16,go:1,t:l=>'你的酒全算他的'+(l<3?'，手牌清空':`，手牌留${l>3?'兩':'一'}張`)}};
 const RULE={ // 詭計。第二次起，新的和上一條會同時生效
@@ -111,7 +111,7 @@ function use(S,s,c,i){
   else if(c==='flip'){S.flow={type:'call',by:s,cup:i,l}}
   else if(c==='wash'){p.hand=p.hand.map(anyCard);const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push(anyCard());say(S,s,'',`${nm}把手牌全換了`)}
   else if(c==='liver'){p.liver=l;say(S,s,'',`${nm}請了天使`)}
-  else if(c==='dbl'){const k=Math.max(2,l);cup.m*=k;say(S,s,'',`${nm}把${cn}變成${'〇一兩三四'[k]}杯`)}
+  else if(c==='dbl'){const k=l+1;cup.m*=k;say(S,s,'',`${nm}把${cn} ×${k}`)}
   else if(c==='bell'){if(hit(L(Math.max(2,l),TRAP))){S.extra=o;say(S,s,'成功，剩下那杯也歸他',`你被催眠了，剩下那杯也是你的`)}else say(S,s,'沒催成，乖乖選杯',`${nm}想催眠你，沒成功`)}
   else if(c==='kiss'){p.kiss=true;p.keep=l>3?2:l>2?1:0;say(S,s,'',`${nm}這輪喝的全算你的`)}
 }

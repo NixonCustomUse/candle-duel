@@ -122,7 +122,14 @@ S["wash"] = dict(d=4.2, **pack("wash", "".join(h) + k[10], css))
 css, k = load("C06Liver")
 S["liver"] = dict(d=5.2, **pack("liver", k[3] + one(k[4], "天使喝 1 口", "{{label}}"), css))
 css, k = load("C07Dbl")
-S["dbl"] = dict(d=4.8, **pack("dbl", k[3] + one(k[4], "× 2", "{{label}}"), css))
+# 設計稿畫的是一杯變兩杯；遊戲裡翻幾倍就變出幾杯，所以只留一杯當範本，位置交給 --dx
+svg = kids(k[3][k[3].index(">") + 1:k[3].rindex("</svg>")])
+two = [i for i, x in enumerate(svg) if re.search(r"animation-name: c[lr]\b", x[:200])]
+assert len(two) == 2, two
+cup = one(one(svg[two[0]], "translate(36px,0)", "translate(var(--dx),0)"), 'class="t"', 'class="t" data-cup="1"')
+svg = "".join(cup if i == two[0] else "" if i == two[1] else x for i, x in enumerate(svg))
+css = one(css, "@keyframes cr{0%,43%{transform:none}53%,92%{transform:translate(36px,0)}", "@keyframes cr{0%,43%{transform:none}53%,92%{transform:translate(var(--dx),0)}")
+S["dbl"] = dict(d=4.8, **pack("dbl", k[3][:k[3].index(">") + 1] + svg + "</svg>" + one(k[4], "× 2", "{{label}}"), css))
 css, k = load("C08Bell")
 S["bell"] = dict(d=6, **pack("bell", k[3] + one(k[4], "小美喝兩杯", "{{label}}"), css))
 css, k = load("C09Kiss")
