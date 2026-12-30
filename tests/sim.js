@@ -46,6 +46,7 @@ function step(S) {
       const s = S.turn;
       const playable = S.p[s].hand.map((c, i) => i).filter(i => !Core.blocked(S, s, S.p[s].hand[i]));
       if (playable.length && chance(.4)) return Core.act(S, s, 'play', any(playable));
+      if (Core.idle(S)) return Core.act(S, s, 'done');
       return Core.act(S, s, 'cup', any([0, 1, 2].filter(i => Core.canPick(S, i))));
     }
     case 'cheers': return Core.act(S, S.p[0].ready ? 1 : 0, 'ready');

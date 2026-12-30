@@ -147,7 +147,7 @@ function solo(){
   if(ph==='kind'){
     const m=menuOf();cl=m.map((k,i)=>({x:X3[i],lv:lvOf(k==='water'?3:val(k)),col:k==='water'?BLUE:PINK}));mk=m.map((k,i)=>lab(X3[i],kindText(k))).join('');
     const cost=Core.wineCost(S,me);
-    main=my?T('這輪喝這三種？')+mid('')+`<div class="stack g" style="margin-bottom:12px">${S.changed?b2('換過了，不能再換','no',0,1):P.coins<cost?b2(`換一組要 ${COIN()}${cost}，硬幣不夠`,'no',0,1):b2(`換一組${COIN()}${cost}`,'reroll')}${b1('就喝這組','pour')}</div>`
+    main=my?T('這輪喝這三種？')+mid('')+`<div class="stack g" style="margin-bottom:12px">${Core.fixed(S)?b2('這輪的酒換不了','no',0,1):P.coins<cost?b2(`換一組要 ${COIN()}${cost}，硬幣不夠`,'no',0,1):b2(`換一組${COIN()}${cost}`,'reroll')}${b1('就喝這組','pour')}</div>`
       :T(`${E(o)}在選酒`)+mid(hand(me,1));
   }else if(ph==='pick'){
     cl=S.cups.map((c,i)=>({x:X3[i],op:c.gone?0:c.by===o?.42:1,tip:c.gone?X3[i]:0,...(c.open?{col:c.k==='water'?BLUE:PINK,lv:c.k==='water'?92:40}:{})}));mk=cupMarks();
@@ -168,6 +168,7 @@ function solo(){
       const c=P.hand[sel[0]],w=Core.blocked(S,me,c),l=Core.level(S,me),base=CARD[c].t(1),now=CARD[c].t(l);
       dm=.45;main=`<div class="big1${c==='liver'?' sm':''}">${icon(c)}<div><b>${CARD[c].n}</b><p>${now===base||!now.startsWith(base)?now:`${base}<br><em>${now.slice(base.length).replace(/^，/,'')}</em>`}${c==='look'?'<br>只有你看得到':''}</p></div></div>`+mid('')+`<div class="stack">${w?`<p class="ps" style="margin:0 0 10px">${w}</p>`:b1('出牌','play',sel[0])}${b3('放回','unsel')}</div>`;foot='';
     }
+    else if(P.skip&&my)main=T('還要出牌嗎？')+mid(hand(me))+`<div class="stack" style="margin:4px 24px">${b2('不出了','done').replace('class="b2"','class="b2 lo"')}</div>`;
     else if(P.skip)main=T('這輪你不用喝',note)+mid(hand(me,1));
     else if(my){const n=Core.left(P);hits=[0,1,2].filter(i=>Core.canPick(S,i));main=T(n>1?'選兩杯':P.cups.length?'再選一杯':O.cups.length||O.skip?'換你選一杯':'選一杯',tell+menu)+mid(hand(me))}
     else main=T(P.cups.length?`等${E(o)}選`:`${E(o)}先選`,note)+mid(hand(me,1));
@@ -370,7 +371,7 @@ function hot(){
 const CUPN=SIDE;
 function hotHalf(s){
   const o=1-s,P=S.p[s],O=S.p[o],f=S.flow,my=S.turn===s,ph=S.phase,note=noteFor(s),foot=on=>who(s,on);
-  if(ph==='kind'){const c=Core.wineCost(S,s);return my?T('這輪喝這三種？')+mid(row2(b1('就喝這組','pour'),S.changed?b2('換過了','no',0,1):b2(`換一組${COIN()}${c}`,'reroll',0,P.coins<c)))+foot(1):T(`${E(o)}在選酒`)+mid(hand(s,1))+foot(0)}
+  if(ph==='kind'){const c=Core.wineCost(S,s);return my?T('這輪喝這三種？')+mid(row2(b1('就喝這組','pour'),Core.fixed(S)?b2('換不了','no',0,1):b2(`換一組${COIN()}${c}`,'reroll',0,P.coins<c)))+foot(1):T(`${E(o)}在選酒`)+mid(hand(s,1))+foot(0)}
   if(ph==='cheers')return !P.cups.length?T('這輪你不用喝',note)+mid('')+foot(0):P.ready?T(`等${E(o)}舉杯`)+mid(row2(b2('等一下','ready').replace('class="b2"','class="b2" style="flex:1"')))+foot(0):T(`你拿${sides(P.cups,s)}`,note)+mid(row2(b1('乾杯','ready')))+foot(1);
   if(Core.over(S,s))return T('手牌滿了，丟一張')+mid(grid(P.hand,'toss'))+foot(1);
   const mine=f&&f.by===s;
@@ -378,6 +379,7 @@ function hotHalf(s){
   if(f?.type==='call')return mine?T('喊哪一面？')+mid(coins()+`<p class="wal" style="margin-top:8px">${[50,60,70,80][f.l-1]}% 成真</p>`)+foot(1):T(`${E(o)}在擲硬幣`)+mid(hand(s,1))+foot(0);
   if(f?.type==='peek')return mine?T(`照${sides(f.list,s)}`)+mid(`<button type="button" class="hold${f.list.length>1?' two':''}">${icon('look','width="44" height="44"')}按住看</button>`)+(f.seen?`<button type="button" class="b3 pill" style="min-height:40px" ${a('peeked')}>看完了</button>`:'')+foot(1):T(`${E(o)}在照${sides(f.list,s)}`)+mid(hand(s,1))+foot(0);
   if(sel[s]!==null&&P.hand[sel[s]]){const c=P.hand[sel[s]],w=Core.blocked(S,s,c);return `<div class="big1">${icon(c)}<div><b>${CARD[c].n}</b><p>${CARD[c].t(Core.level(S,s)).replace('，','，<br>')}</p></div></div>`+mid(w?`<p class="ps" style="margin-bottom:8px">${w}</p>${row2(b2('放回','unsel').replace('class="b2"','class="b2" style="flex:1"'))}`:row2(b1('出牌','play',sel[s]),b2('放回','unsel')))+foot(my)}
+  if(P.skip&&my)return T('還要出牌嗎？')+mid(hand(s))+`<div class="stack" style="margin:4px 24px">${b2('不出了','done').replace('class="b2"','class="b2 lo"')}</div>`+foot(1);
   if(P.skip)return T('這輪你不用喝',note)+mid(hand(s,1))+foot(0);
   const menu=Core.has(S,'blind')?'這輪有什麼，不告訴你':`<span class="nums">${menuOf().map(k=>`<i>${kindText(k)}</i>`).join('')}</span>`,rs=S.rules.length?`<button type="button" class="b4" style="min-height:26px;font-size:16px;padding:0" ${a('tricks')}>${S.rules.map(r=>RULE[r].n).join('・')}</button>`:'';
   if(my){const n=Core.left(P);return T(n>1?'選兩杯':P.cups.length?'再選一杯':O.cups.length||O.skip?'換你選一杯':'選一杯',note||menu)+`<div style="text-align:center">${rs}</div>`+mid(hand(s))+foot(1)}
@@ -478,7 +480,7 @@ function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK
 function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,bot,code:me===0&&!bot&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}))}catch{}}
 
 /* ---------- 規則、手牌、選單、認輸 ---------- */
-const HOW=['先看三杯各有多少。先選的人可以付硬幣換一組，一輪一次。','全部倒滿再洗亂。先選的挑一杯，對方從剩下的挑。','兩人都按乾杯，碰完杯才揭曉要喝多少。','抽到水就喝水，醉酒度不變。水不常來。','杯子是多少，醉酒度就加多少，沒有上限。數字越高，手牌上限越高，牌也越強。','每喝一杯拿一張牌，選杯前出。手牌滿了要丟一張。','每三輪來一次詭計：第一次一條，之後兩條，有人醉酒度到 45 就三條。','比較醉的人可以付硬幣，把詭計整組換掉。','每輪都會拿到硬幣。換酒、換詭計都是一次比一次貴。','兩個人玩沒有輪數限制，有人認輸才結束。',`跟酒保喝，醉酒度先到 ${Bot.LIMIT} 就輸。他不會認輸。`];
+const HOW=['先看三杯各有多少。先選的人可以付硬幣換一組，想換幾次都行，每次都比上次貴。','全部倒滿再洗亂。先選的挑一杯，對方從剩下的挑。','兩人都按乾杯，碰完杯才揭曉要喝多少。','抽到水就喝水，醉酒度不變。水不常來。','杯子是多少，醉酒度就加多少，沒有上限。數字越高，手牌上限越高，牌也越強。','每喝一杯拿一張牌。選杯前想出幾張都行，一張用一次。手牌滿了要丟一張。','每三輪來一次詭計：第一次一條，之後兩條，有人醉酒度到 45 就三條。','比較醉的人可以付硬幣，把詭計整組換掉。','每輪都會拿到硬幣。換酒、換詭計都是一次比一次貴。','兩個人玩沒有輪數限制，有人認輸才結束。',`跟酒保喝，醉酒度先到 ${Bot.LIMIT} 就輸。他不會認輸。`];
 const LOCK='<svg aria-label="還不能出" width="15" height="18" viewBox="0 0 15 18"><path d="M3.5 8V5.5A4 4 0 0 1 11.5 5.5V8" fill="none" stroke="#8a6c40" stroke-width="2.2"/><path d="M1 8H14V17H1Z" fill="#8a6c40"/></svg>';
 // 每張牌：表格裡的小標、四級的數字、說明
 const INFO={look:['多照一杯',['—','30%','60%','一定'],'照出一杯的量','只有你看得到。火越藍，這杯越多；點不著的是水。'],liver:['每輪',['1','2','3','4'],'兩輪都有天使替你喝','從下一輪開始算，連續兩輪。'],both:['只喝一半',['—','20%','40%','60%'],'自己喝兩杯','對方只能拿剩下那杯。'],ice:['完全不喝',['—','10%','20%','30%'],'這輪少喝一半','抽到幾杯都算。運氣好，整輪不用喝。'],spill:['拿點火',['—','50%','1 張','2 張'],'打翻一杯，不用喝','只能打翻還沒被拿走的杯子。'],flip:['喊中',['50%','60%','70%','80%'],'喊水或 10','選一杯再喊。喊中就變成你喊的那面，沒中就變成另一面。'],wash:['多拿',['—','50%','1 張','2 張'],'其他手牌全換掉','燒掉手上其他的牌，隨機發新的。'],dbl:['翻倍',['×2','×3','×4','×5'],'選一杯，翻倍','對方已經拿走的那杯也可以。'],bell:['成功',[LOCK,'70%','85%','一定'],'催眠對方，讓他喝兩杯','你先選一杯，剩下的都算他的。沒催成就各喝各的。'],kiss:['手牌留',[LOCK,'0 張','1 張','2 張'],'你的酒全算他的','這輪你該喝的，全部換他喝。醉酒度 16 才能出。']};
@@ -583,7 +585,7 @@ const DO={
   sitcode(){const c=page==='join'?code:invited();if(c.length!==5)return;save();page='home';Net.sit(c,myName('青席'))},
   sit(x){const t=Net.tables()[+x];if(t){save();Net.join(t.id,myName('青席'))}},
 };
-const GAME=['cup','play','cancel','reroll','pour','ready','toss','accept','swap','call','peeked'];
+const GAME=['cup','play','cancel','reroll','pour','ready','toss','accept','swap','call','peeked','done'];
 st.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]'),k=b?.dataset.a,x=b?.dataset.x;
   if(b&&(sh.contains(b)||b.closest('#lost')||!S)){DO[k]?.(x);if(sheet||sh.innerHTML)drawSheet();return}

@@ -17,6 +17,7 @@ function human(S) {
   if (f) return f.by !== 0 ? null : f.type === 'aim' ? ['cup', any([0, 1, 2].filter(i => Core.canAim(S, i)))] : f.type === 'call' ? ['call', any([0, 1])] : ['peeked'];
   if (Core.over(S, 0)) return ['toss', 0];
   if (S.turn !== 0) return null;
+  if (p.skip) return ['done'];
   p.hand.forEach((c, i) => { if (!Core.blocked(S, 0, c)) l.push(['play', i]); });
   if (l.length && Math.random() < .5) return any(l);
   return ['cup', any([0, 1, 2].filter(i => Core.canPick(S, i)))];
