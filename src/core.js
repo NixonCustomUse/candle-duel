@@ -49,7 +49,7 @@ const want=p=>p.skip?0:p.both?2:1,left=p=>Math.max(0,want(p)-p.cups.length),pend
 const name=(S,i)=>S.names[i][(Math.max(1,S.round)-1)%S.names[i].length];
 const need=(S,c)=>CARD[c].lv+(has(S,'fog')?20:0);
 const tier=n=>TIER.findLastIndex(x=>n>=x.at),level=(S,s)=>tier(S.p[s].lvl)+1,room=(S,s)=>TIER[tier(S.p[s].lvl)].hand,over=(S,s)=>S.p[s].hand.length>room(S,s);
-const cost=(S,n)=>n*mult(S),swapCost=(S,s)=>cost(S,2+S.p[s].swaps),wineCost=(S,s)=>cost(S,2+S.p[s].wines); // 換詭計、換酒類都是一次比一次貴
+const cost=(S,n)=>n*mult(S),swapCost=(S,s)=>cost(S,2+S.p[s].swaps),wineCost=(S,s)=>cost(S,2+S.p[s].wines); // 都是越換越貴；換酒的價錢每輪重算，換詭計的不會
 const anyCard=()=>any(['look','look','look','both','both','ice','ice','spill','flip','wash','liver','dbl','dbl','bell','kiss']);
 const say=(S,by,me,you)=>{S.note={by,me,you}};
 
@@ -63,15 +63,16 @@ function deal(S){
   const ks=has(S,'fight')?['s5','s5','s10']:has(S,'arm')?['water','s10','s10']:r<.4?['s1','s3','s5']:r<.55?['s1','s1','s5']:r<.7?['s3','s3','s5']:r<.85?['s1','s5','s5']:r<.95?['s1','s3','s10']:['s3','s5','s10'];
   // 水：平常一成，每喝滿一杯多 3%，最多兩成五
   if(!has(S,'fight')&&!has(S,'arm')&&hit(Math.min(25,10+Math.floor(Math.max(S.p[0].lvl,S.p[1].lvl)/10)*3)))ks[0]='water';if(has(S,'spirit'))ks[1]='s10';
-  S.cups=shuffle([...ks]).map(k=>({k,m:1,by:null,gone:false,open:false}));
+  S.cups=shuffle([...ks]).map(k=>({k,m:1,by:null,gone:false}));
   if(has(S,'curse'))any(S.cups).x=2;
+  S.menu=S.cups.map(c=>c.k).sort(); // 公布的是倒酒時的三種，之後誰動了哪一杯都不說
 }
 const fixed=S=>has(S,'fight')||has(S,'arm'); // 這兩條詭計把三杯定死了，換也不會變
 const prize=S=>{const n=S.cups.reduce((a,c)=>a+D[c.k][1],0);return cost(S,n<=11?1:2)};
 const kinds=S=>S.cups.map(c=>c.k).sort().join();
 function newRound(S){
   S.round++;S.first=1-S.first;S.turn=S.first;S.phase=has(S,'blind')?'pick':'kind';S.flow=S.note=S.res=S.offer=S.extra=null;
-  S.p.forEach(p=>Object.assign(p,{cups:[],skip:false,both:false,luck:false,kiss:false,half:false,dry:false,liver:0,played:0,ready:false}));
+  S.p.forEach(p=>Object.assign(p,{cups:[],mem:{},used:[],wines:0,skip:false,both:false,luck:false,kiss:false,half:false,dry:false,liver:0,played:0,ready:false}));
   deal(S);return S;
 }
 // 不能出這張牌的原因；可以出就回傳空字串。full：先不管手牌太多
@@ -90,10 +91,9 @@ function blocked(S,s,c,full){
   if(c==='bell'&&(S.extra!==null||free(S)<pending(S)+1))return '沒有多的酒可以灌';
   if(c==='spill'&&free(S)-1<left(S.p[1-s]))return '杯子不夠打翻';
   if(c==='wash'&&p.hand.length<2)return '沒有其他手牌';
-  if(c==='look'&&!S.cups.some(x=>!x.gone&&!x.open))return '沒有蓋著的杯子';
   return '';
 }
-const canAim=(S,i)=>{const f=S.flow,c=S.cups[i];return f?.type==='aim'&&!c.gone&&(f.c!=='spill'||c.by===null)&&!(f.c==='look'&&c.open)};
+const canAim=(S,i)=>{const f=S.flow,c=S.cups[i];return f?.type==='aim'&&!c.gone&&(f.c!=='spill'||c.by===null)};
 const canPick=(S,i)=>!S.flow&&S.phase==='pick'&&left(S.p[S.turn])>0&&!over(S,S.turn)&&!S.cups[i].gone&&S.cups[i].by===null;
 function advance(S){
   if(left(S.p[S.turn]))return;
@@ -106,19 +106,22 @@ function advance(S){
 // 打翻之後不用選杯，但還能出牌；沒有能出的了就直接換人
 const idle=S=>S.phase==='pick'&&!S.flow&&S.p[S.turn].skip;
 function settle(S){if(idle(S)&&!S.p[S.turn].hand.some(c=>!blocked(S,S.turn,c,1)))advance(S)}
+// 每個人自己知道的：mem[第幾杯]={k 是什麼,m 幾倍,l 是不是點火看到的}。對方動過手腳也不會更新，要自己再看一次
+const memo=(p,i)=>p.mem[i]||(p.mem[i]={k:null,m:1});
 function use(S,s,c,i){
   const p=S.p[s],o=1-s,nm=name(S,s),l=level(S,s,c),cup=S.cups[i],cn=`{${i}}那杯`;
   p.hand.splice(p.hand.indexOf(c),1);p.played++;S.flow=null;
   if(has(S,'tax'))p.coins-=2;
-  if(has(S,'slip')&&hit(30)){say(S,s,'手滑，沒發動',`${nm}手滑，沒發動`);return}
-  if(c==='look'){const list=[i],more=S.cups.map((x,j)=>j).filter(j=>j!==i&&!S.cups[j].gone&&!S.cups[j].open);if(more.length&&hit(L(l,LOOK)))list.push(any(more));S.flow={type:'peek',by:s,list,seen:false}}
+  const slip=has(S,'slip')&&hit(30);p.used.push(slip?{c,l,x:1}:{c,l}); // 出過什麼牌是公開的，動了哪一杯不是
+  if(slip){say(S,s,'手滑，沒發動',`${nm}手滑，沒發動`);return}
+  if(c==='look'){const list=[i],more=S.cups.map((x,j)=>j).filter(j=>j!==i&&!S.cups[j].gone);if(hit(L(l,LOOK))){const d=more.filter(j=>!p.mem[j]?.k);if(more.length)list.push(any(d.length?d:more))}for(const j of list)p.mem[j]={k:S.cups[j].k,m:S.cups[j].m,l:1};S.flow={type:'peek',by:s,list,seen:false}}
   else if(c==='both'){p.both=true;p.luck=hit(L(l,HALF));say(S,s,'',`${nm}要一次拿兩杯`)}
   else if(c==='ice'){p.half=true;p.dry=hit(L(l,DRY));say(S,s,'',`${nm}這輪只喝一半`)}
   else if(c==='spill'){cup.gone=true;p.skip=true;const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push('look');say(S,s,`打翻了「${water(S,cup)?'水':amount(val(S,cup))}」，這輪不用喝`,`${nm}打翻${cn}，這輪不喝`)}
   else if(c==='flip'){S.flow={type:'call',by:s,cup:i,l}}
   else if(c==='wash'){p.hand=p.hand.map(anyCard);const k=l>3?2:hit(L(l,MORE))?1:0;for(let j=0;j<k;j++)p.hand.push(anyCard());say(S,s,'',`${nm}把手牌全換了`)}
   else if(c==='liver'){p.liver=l;say(S,s,'',`${nm}請了天使`)}
-  else if(c==='dbl'){const k=l+1;cup.m*=k;say(S,s,'',`${nm}把${cn} ×${k}`)}
+  else if(c==='dbl'){const k=l+1;cup.m*=k;memo(p,i).m*=k;say(S,s,'',`${nm}把一杯 ×${k}`)}
   else if(c==='bell'){if(hit(L(Math.max(2,l),TRAP))){S.extra=o;say(S,s,'成功，剩下那杯也歸他',`你被催眠了，剩下那杯也是你的`)}else say(S,s,'沒催成',`${nm}想催眠你，沒成功`)}
   else if(c==='kiss'){p.kiss=true;p.keep=l>3?2:l>2?1:0;say(S,s,'',`${nm}這輪喝的全算你的`)}
 }
@@ -170,11 +173,11 @@ function act(S,s,type,x){
     else{if(!canPick(S,x)||S.turn!==s)return false;S.cups[x].by=s;p.cups.push(x);if(!left(p))S.note=null;advance(S)}
   }
   else if(type==='seen'&&f?.type==='peek')f.seen=true;
-  else if(type==='peeked'&&f?.type==='peek'){const cn=f.list.map(i=>`{${i}}`).join('和')+(f.list.length>1?'兩杯':'那杯');S.flow=null;say(S,s,'',`${name(S,s)}看過${cn}`)}
+  else if(type==='peeked'&&f?.type==='peek'){const n=f.list.length>1?'兩':'一';S.flow=null;say(S,s,'',`${name(S,s)}看過${n}杯`)}
   else if(type==='pour'&&S.phase==='kind'&&S.turn===s)S.phase='pick';
   else if(type==='reroll'&&S.phase==='kind'&&S.turn===s&&!fixed(S)&&p.coins>=wineCost(S,s)){const was=kinds(S);p.coins-=wineCost(S,s);p.wines++;do deal(S);while(kinds(S)===was)} // 付了錢，一定換到不一樣的
   else if(type==='done'&&idle(S)&&S.turn===s)advance(S)
-  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`,ten=` ${amount(10*mult(S))}`;c.k=(x===1)===yes?'s10':'water';c.open=true;S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${c.k==='water'?'水':ten}`,`${name(S,s)}把${cn}變成${c.k==='water'?'水':ten}`)}
+  else if(type==='call'&&f?.type==='call'&&f.by===s){const c=S.cups[f.cup],yes=hit(L(f.l,SIDE)),cn=`{${f.cup}}那杯`,ten=` ${amount(10*mult(S))}`;c.k=(x===1)===yes?'s10':'water';Object.assign(memo(p,f.cup),{k:c.k,l:0});S.flow=null;say(S,s,`${yes?'喊中了，':'沒喊中，'}${cn}變成${c.k==='water'?'水':ten}`,`${name(S,s)}換掉了一杯`)}
   else if(type==='ready'&&S.phase==='cheers'&&p.cups.length){p.ready=!p.ready;if(S.p.every(q=>q.ready))reveal(S)}
   else if(type==='next'&&S.phase==='reveal'&&(x===undefined||x===S.round))next(S);
   else if(type==='quit'&&S.phase!=='over'){S.phase='over';S.flow=null;S.loser=s;S.gave=true}
@@ -186,14 +189,19 @@ function act(S,s,type,x){
   settle(S);
   return true;
 }
-// 傳給另一支手機的畫面：蓋著的杯子和對方手牌都拿掉
+// 某個座位看得到的畫面。杯子只留他自己知道的；對方的手牌、對方動了哪一杯、對方知道什麼，全部拿掉
 function view(S,seat){
-  const v=JSON.parse(JSON.stringify(S)),all=!['kind','pick','cheers'].includes(S.phase),f=S.flow;
-  v.menu=has(S,'blind')&&!all?[]:S.cups.map(c=>c.k).sort();
-  v.cups.forEach((c,i)=>{if(!all&&!c.gone&&!c.open&&!(f?.type==='peek'&&f.by===seat&&f.list.includes(i))){c.k=null;delete c.x}});
-  v.p[1-seat].hand=S.p[1-seat].hand.map(()=>null);
-  if(!all)v.p[1-seat].luck=v.p[1-seat].dry=false;
+  const v=JSON.parse(JSON.stringify(S)),all=!['kind','pick','cheers'].includes(S.phase),o=v.p[1-seat],f=v.flow;
+  o.hand=o.hand.map(()=>null);
+  if(all)return v;
+  if(has(S,'blind'))v.menu=[];
+  v.cups.forEach((c,i)=>{const q=S.p[seat].mem[i];c.k=q?.k||null;c.m=q?.m||1;delete c.x});
+  o.mem={};o.luck=o.dry=false;
+  if(f&&f.by!==seat){delete f.cup;delete f.list}
+  if(v.note)v.note[v.note.by===seat?'you':'me']='';
   return v;
 }
-return Object.assign(C,{anyCard,view,D,CUP,CARD,RULE,TIER,start,act,blocked,canAim,canPick,val,water,need,level,tier,room,over,idle,fixed,cost,swapCost,wineCost,has,name,mult,amount,prize,left});
+// 舊版存檔少了的欄位補上
+function mend(S){S.menu||=S.cups.map(c=>c.k).sort();S.p.forEach(p=>{p.mem||={};p.used||=[]});return S}
+return Object.assign(C,{anyCard,view,mend,D,CUP,CARD,RULE,TIER,start,act,blocked,canAim,canPick,val,water,need,level,tier,room,over,idle,fixed,cost,swapCost,wineCost,has,name,mult,amount,prize,left});
 })();

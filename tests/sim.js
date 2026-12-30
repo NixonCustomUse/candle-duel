@@ -22,9 +22,13 @@ function checkView(S) {
     const v = Core.view(S, seat);
     if (v.p[1 - seat].hand.some(c => c !== null)) throw Error('手牌外洩');
     if (!['kind', 'pick', 'cheers'].includes(S.phase)) continue;
+    const o = v.p[1 - seat], f = v.flow;
+    if (Object.keys(o.mem).length || o.luck || o.dry) throw Error('對方知道什麼外洩');
+    if (f && f.by !== seat && (f.cup !== undefined || f.list)) throw Error('對方指定哪一杯外洩');
+    if (v.note && (v.note.by === seat ? v.note.you : v.note.me)) throw Error('只給對方看的訊息外洩');
     v.cups.forEach((c, i) => {
-      const peeking = S.flow?.type === 'peek' && S.flow.by === seat && S.flow.list.includes(i);
-      if ((c.k || c.x) && !c.gone && !c.open && !peeking) throw Error('蓋著的杯子外洩');
+      const q = S.p[seat].mem[i];
+      if (c.x || c.k !== (q?.k || null) || c.m !== (q?.m || 1)) throw Error('蓋著的杯子外洩');
     });
   }
 }

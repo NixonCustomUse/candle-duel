@@ -6,5 +6,5 @@ const send=()=>ch.postMessage({t:'p',peer:me,presence:P.get(me)});
 ch.onmessage=({data:d})=>{if(d.t==='hi')send();else if(d.t==='p'){const n=!P.has(d.peer);P.set(d.peer,d.presence);if(n)send();fire()}else if(d.t==='bye'){P.delete(d.peer);fire()}};
 ch.postMessage({t:'hi'});addEventListener('pagehide',()=>ch.postMessage({t:'bye',peer:me}));
 const room={peers,connected:()=>true,onConnection:f=>{setTimeout(()=>f(true),50);return()=>{}},onPeers:f=>{L.push(f);fire();return()=>{}},emit:async()=>{},on:()=>()=>{},
- presence:async patch=>{const o={...P.get(me)};for(const k in patch)patch[k]===null?delete o[k]:o[k]=JSON.parse(JSON.stringify(patch[k]));const z=new TextEncoder().encode(JSON.stringify(o)).length;window.__max=Math.max(window.__max||0,z);if(z>4096)throw{code:'invalid_argument',message:'too big '+z};P.set(me,o);if(o.st)window.__sent.push(JSON.stringify(o.st));send();fire()}};
+ presence:async patch=>{const o={...P.get(me)};for(const k in patch)patch[k]===null?delete o[k]:o[k]=JSON.parse(JSON.stringify(patch[k]));const z=new TextEncoder().encode(JSON.stringify(o)).length;window.__max=Math.max(window.__max||0,z);if(z>4096)throw{code:'invalid_argument',message:'too big '+z};P.set(me,o);if(o.st)window.__sent.push(JSON.stringify({...o.st,ev:o.ev}));send();fire()}};
 window.claude={use:async n=>n==='room'?room:null}})();

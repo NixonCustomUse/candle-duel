@@ -1,8 +1,7 @@
 /* 單人模式的對手：酒保，地獄難度。
-   只看得到 Core.view(S,1)，也就是坐在對面的人本來就看得到的東西，不會偷看蓋著的酒和你的手牌。
-   每一步都把看不到的部分（蓋著的酒、你的手牌）隨機猜幾十種，每種都照規則試打到這輪揭曉，再選平均最划算的。
-   next(v,b) 回傳 {k,x,wait}：做什麼、想多久；沒事做就回傳 null。
-   b 是他自己記得的事：r 第幾輪、seen 點火看過的杯子、his 你點火看過的杯子、plan 指定哪一杯和喊哪一面 */
+   只看得到 Core.view(S,1)，也就是坐在對面的人本來就看得到的東西：知道你出了哪張牌，但不知道你動了哪一杯，也看不到蓋著的酒和你的手牌。
+   每一步都把看不到的部分（蓋著的酒、你動的手腳、你的手牌）隨機猜幾十種，每種都照規則試打到這輪揭曉，再選平均最划算的。
+   next(v,b) 回傳 {k,x,wait}：做什麼、想多久；沒事做就回傳 null。b.plan 是出牌前就想好的：指定哪一杯、喊哪一面 */
 const Bot=(()=>{
 const {D,CARD}=Core,idx=[0,1,2],TRY=30;
 const LIMIT=200; // 單人模式醉酒度先到這裡就輸。會打的人大約六局贏一局，一局大約 20 輪
@@ -12,28 +11,31 @@ const go=(k,x,wait=1200)=>({k,x,wait:Math.round(wait*(.8+rnd()*.5))});
 const WORTH={wash:[0.3,0.3,0.3,0.3],look:[1.3,1.6,1.8,2.1],both:[1.6,2.1,2.6,3.1],liver:[1,1.6,2.1,2.6],ice:[3.1,3.6,4.4,5.2],spill:[5.2,6.5,7.8,9.1],flip:[5.2,6.5,7.8,9.1],bell:[6.5,7.8,9.1,10.4],dbl:[9.2,16.8,25.2,33.6],kiss:[14.7,16.8,25.2,33.6]};
 const worth=(S,s,c)=>WORTH[c][Core.level(S,s)-1];
 const dull=(S,s)=>{const h=S.p[s].hand;return h.reduce((a,c,i)=>worth(S,s,c)<worth(S,s,h[a])?i:a,0)};
-const copy=S=>({...S,cups:S.cups.map(c=>({...c})),p:S.p.map(p=>({...p,hand:[...p.hand],cups:[...p.cups],buff:p.buff.map(x=>({...x}))})),flow:S.flow&&{...S.flow}}); // 試打用的複本，比 structuredClone 快很多
+const copy=S=>({...S,cups:S.cups.map(c=>({...c})),p:S.p.map(p=>{const mem={};for(const i in p.mem)mem[i]={...p.mem[i]};return {...p,mem,hand:[...p.hand],cups:[...p.cups],used:[...p.used],buff:p.buff.map(x=>({...x}))}}),flow:S.flow&&{...S.flow}}); // 試打用的複本，比 structuredClone 快很多
 
-// 第 s 個人知道的：看過的就知道，沒看過的取剩下那幾種的平均
-function guess(S,s,seen,menu){
-  const m=Core.mult(S),known=i=>S.cups[i].open||S.cups[i].gone||seen[s][i]?S.cups[i].k||seen[s][i]:null,pool=[...menu];
+const boost=p=>p.used.reduce((a,u)=>u.c==='dbl'&&!u.x?a*(u.l+1):a,1); // 這個人這輪總共翻了幾倍
+// 第 s 個人心裡的估計：看過的就知道，沒看過的取剩下那幾種的平均
+function guess(S,s){
+  const p=S.p[s],o=S.p[1-s],mt=Core.mult(S),known=i=>p.mem[i]?.k||null,pool=[...S.menu];
   for(const i of idx){const j=pool.indexOf(known(i));if(j>=0)pool.splice(j,1)}
   const vs=pool.map(k=>D[k][1]),avg=vs.length?vs.reduce((a,c)=>a+c,0)/vs.length:5;
-  return {known,e:S.cups.map((c,i)=>(known(i)?D[known(i)][1]:avg)*c.m*m),gap:vs.length?Math.max(...vs)-Math.min(...vs):5};
+  // 對方先選完了，又用過加倍：多半翻在他沒拿的那幾杯
+  const left=idx.filter(i=>S.cups[i].by===null&&!S.cups[i].gone),sus=S.first===1-s&&!o.kiss&&left.length?1+(boost(o)-1)/left.length:1;
+  return {known,e:S.cups.map((c,i)=>(known(i)?D[known(i)][1]:avg)*(p.mem[i]?.m||1)*mt*(p.mem[i]?.l||c.by!==null?1:sus)),gap:vs.length?Math.max(...vs)-Math.min(...vs):5};
 }
 // 試打時兩邊都用的簡單打法：一個有經驗的人會怎麼打
-function quick(S,s,seen,menu){
+function quick(S,s){
   const p=S.p[s],f=S.flow,his=S.p[1-s].cups,back=S.p[1-s].kiss; // back：對方要吐給我，他那杯越多我越慘
-  if(f&&f.type==='peek'){for(const i of f.list)seen[s][i]=S.cups[i].k;return ['peeked']}
+  if(f&&f.type==='peek')return ['peeked'];
   if(f&&f.type==='call')return ['call',S.cups[f.cup].by===1-s?back?0:1:p.kiss?1:0];
   if(!f&&Core.over(S,s))return ['toss',dull(S,s)];
-  const {known,e,gap}=guess(S,s,seen,menu),fr=idx.filter(i=>!S.cups[i].gone&&S.cups[i].by===null),lowest=l=>l.reduce((a,i)=>a<0||e[i]<e[a]||e[i]===e[a]&&odds(.5)?i:a,-1);
+  const {known,e,gap}=guess(S,s),fr=idx.filter(i=>!S.cups[i].gone&&S.cups[i].by===null),lowest=l=>l.reduce((a,i)=>a<0||e[i]<e[a]||e[i]===e[a]&&odds(.5)?i:a,-1);
   if(f){
     const l=idx.filter(i=>Core.canAim(S,i)),mine=l.filter(i=>S.cups[i].by===null),h=l.filter(i=>S.cups[i].by===1-s),dark=mine.filter(i=>!known(i));
     if(f.c==='look')return ['cup',any(dark.length?dark:l)];
     if(f.c==='spill')return ['cup',lowest(l)];
     if(f.c==='dbl')return ['cup',(p.kiss||back?undefined:h.sort((a,b)=>e[b]-e[a])[0])??mine.sort((a,b)=>e[b]-e[a])[0]??l[0]];
-    return ['cup',(p.kiss?undefined:h.filter(i=>!S.cups[i].open)[0])??any(dark.length?dark:l)];
+    return ['cup',(p.kiss?undefined:h.filter(i=>!p.mem[i]?.k)[0])??any(dark.length?dark:l)];
   }
   if(!p.cups.length&&p.played<5){
     const dark=fr.filter(i=>!known(i)),v=fr.map(i=>e[i]).sort((a,b)=>a-b),lo=v[0]??0,m=Core.mult(S);
@@ -43,29 +45,38 @@ function quick(S,s,seen,menu){
   if(p.skip)return ['done'];
   const l=idx.filter(i=>Core.canPick(S,i));return ['cup',p.kiss?l.sort((a,b)=>e[b]-e[a])[0]:lowest(l)]; // 吐給對方的話，當然拿最多的
 }
-// 把看不到的補成一種可能
-function imagine(v,b,s){
-  const o=1-s;let S;
+// 把看不到的補成一種可能：先補原本的酒，再補你偷偷做的事
+function imagine(v,s){
+  const o=1-s,mine=v.p[s].mem,O=v.p[o],took=O.cups,live=idx.filter(i=>!v.cups[i].gone),rest=live.filter(i=>!took.includes(i));let S;
   for(let t=0;t<6;t++){
-    S=copy(v);S.note=S.last=null;
-    const know=i=>S.cups[i].k||b.seen[i],pool=v.menu.length?[...v.menu]:[any(['water','s1','s3']),any(['s3','s5']),any(['s5','s10'])];
-    for(const i of idx){const j=pool.indexOf(know(i));if(j>=0)pool.splice(j,1)}
-    for(const i of idx)S.cups[i].k=know(i)||pool.splice(Math.floor(rnd()*pool.length),1)[0]||'s3';
-    // 你點火看過某一杯，又選了它（或沒選它），就透露了那杯好不好
-    const w=i=>D[S.cups[i].k][1]*S.cups[i].m,seen=Object.keys(b.his),mine=v.p[o].cups;
-    if(!mine.length||!seen.length||seen.every(i=>{const rest=idx.filter(j=>j!=i),avg=(w(rest[0])+w(rest[1]))/2;return mine.includes(+i)!==v.p[o].kiss?w(i)<=avg:w(i)>=avg}))break;
+    S=copy(v);S.note=S.last=null;const his=S.p[o].mem,cups=S.cups;
+    const pool=v.menu.length?[...v.menu]:[any(['water','s1','s3']),any(['s3','s5']),any(['s5','s10'])];S.menu=[...pool];
+    for(const i of idx)if(mine[i]?.k&&mine[i].l){const j=pool.indexOf(mine[i].k);if(j>=0)pool.splice(j,1)}
+    for(const i of idx){const k=mine[i]?.l?null:pool.splice(Math.floor(rnd()*pool.length),1)[0];cups[i].k=mine[i]?.k||k||'s3';cups[i].m=mine[i]?.m||1}
+    const loose=l=>l.filter(i=>!mine[i]?.l); // 我照過的那幾杯，已經包含你動過的手腳
+    for(const u of O.used){
+      if(u.x)continue;
+      if(u.c==='look'){const i=any(live);his[i]={k:cups[i].k,m:cups[i].m,l:1}}
+      else if(u.c==='dbl'){ // 翻倍的那杯多半不會留給自己，除非要吐給我
+        const l=loose(!took.length?live:odds(.92)!==!!O.kiss?rest:took);if(l.length){const i=any(l);cups[i].m*=u.l+1;his[i]?his[i].m*=u.l+1:his[i]={k:null,m:u.l+1}}
+      }else if(u.c==='flip'){
+        const l=loose(live);if(l.length){const i=any(l);cups[i].k=odds(!took.length?.5:took.includes(i)!==!!O.kiss?.9:.2)?'water':'s10';his[i]={k:cups[i].k,m:his[i]?.m||1}}
+      }
+    }
+    // 你看過某一杯，又選了它（或沒選它），就透露了那杯好不好
+    const w=i=>D[cups[i].k][1]*cups[i].m,seen=live.filter(i=>his[i]?.k);
+    if(!took.length||seen.every(i=>{const r=idx.filter(j=>j!==i),avg=(w(r[0])+w(r[1]))/2;return took.includes(i)!==!!O.kiss?w(i)<=avg:w(i)>=avg}))break;
   }
-  if(Core.has(S,'curse')&&!S.cups.some(c=>c.x)){const d=S.cups.filter(c=>!c.open);if(d.length)any(d).x=2}
+  if(Core.has(S,'curse'))any(S.cups).x=2;
   S.p[o].hand=S.p[o].hand.map(Core.anyCard);
   return S;
 }
 // 從現在試打到這輪揭曉，回傳對他多有利
-function play(S,b,s){
-  const seen=[{},{}],menu=S.menu.length?S.menu:['s3','s5','s10'],from=S.p.map(p=>p.lvl);
-  Object.assign(seen[s],b.seen);for(const i in b.his)seen[1-s][i]=S.cups[i].k;
+function play(S,s){
+  const from=S.p.map(p=>p.lvl);
   for(let n=0;n<40&&S.phase==='pick';n++){
-    const t=S.flow?S.flow.by:Core.over(S,s)?s:S.turn,a=quick(S,t,seen,menu);
-    if(!Core.act(S,t,...a))break;
+    const t=S.flow?S.flow.by:Core.over(S,s)?s:S.turn;
+    if(!Core.act(S,t,...quick(S,t)))break;
   }
   if(S.phase==='cheers')S.p.forEach((p,i)=>p.cups.length&&S.phase==='cheers'&&!p.ready&&Core.act(S,i,'ready'));
   if(S.phase!=='reveal')return 0;
@@ -86,25 +97,24 @@ function moves(v,s){
   });
   return l;
 }
-function best(v,b,s){
+function best(v,s){
   const l=moves(v,s);if(l.length<2)return l[0];
   for(const a of l)a.sum=0;
   for(let n=0;n<TRY;n++){
-    const S=imagine(v,b,s);
+    const S=imagine(v,s);
     for(const a of l){
       const T=copy(S);Core.act(T,s,a.k,a.x);
       if(a.at!==undefined)Core.act(T,s,'cup',a.at);
       if(a.call!==undefined&&T.flow?.type==='call')Core.act(T,s,'call',a.call);
-      a.sum+=play(T,b,s);
+      a.sum+=play(T,s);
     }
   }
   return l.reduce((a,c)=>c.sum/TRY-c.cost>a.sum/TRY-a.cost?c:a);
 }
 function next(v,b,s=1){
   const P=v.p[s],O=v.p[1-s],f=v.flow,ph=v.phase;
-  if(b.r!==v.round)Object.assign(b,{r:v.round,seen:{},his:{},plan:null});
-  if(ph==='reveal'||ph==='over')return null;
-  if(f&&f.by!==s){if(f.type==='peek')for(const i of f.list)b.his[i]=1;return null}
+    if(ph==='reveal'||ph==='over')return null;
+  if(f&&f.by!==s)return null;
   if(ph==='rule'){
     if(v.turn!==s)return null;
     // 落後就要亂，領先就要穩
@@ -118,7 +128,7 @@ function next(v,b,s=1){
   }
   if(ph==='cheers')return P.cups.length&&!P.ready?go('ready',undefined,1000):null;
   if(f){
-    if(f.type==='peek'){for(const i of f.list)b.seen[i]=v.cups[i].k;return go('peeked',undefined,350)}
+    if(f.type==='peek')return go('peeked',undefined,350);
     if(f.type==='call')return go('call',b.plan?.call??(v.cups[f.cup].by===1-s?1:0),900);
     const at=b.plan?.at;return go('cup',at!==undefined&&Core.canAim(v,at)?at:idx.find(i=>Core.canAim(v,i)),700);
   }
@@ -126,9 +136,9 @@ function next(v,b,s=1){
   if(v.turn!==s)return null;
   const w=P.hand.indexOf('wash');
   if(w>=0&&!Core.blocked(v,s,'wash')&&P.hand.reduce((a,c)=>a+(P.lvl<Core.need(v,c)?0:worth(v,s,c)),0)/P.hand.length<2)return go('play',w);
-  const a=best(v,b,s);b.plan=a;
+  const a=best(v,s);b.plan=a;
   return go(a.k,a.x,P.played?900:1200);
 }
-const fresh=()=>({r:0,seen:{},his:{},plan:null});
+const fresh=()=>({plan:null});
 return {next,fresh,LIMIT};
 })();

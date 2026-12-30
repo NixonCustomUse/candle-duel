@@ -33,8 +33,13 @@ def leaks(st):
     """傳給客人（座位 1）的資料裡，有沒有他不該知道的東西"""
     out = []
     if st["phase"] in ("kind", "pick", "cheers"):
-        peek = st["flow"]["list"] if st["flow"] and st["flow"]["type"] == "peek" and st["flow"]["by"] == 1 else []
-        out += [f"第 {i} 杯" for i, c in enumerate(st["cups"]) if c["k"] and not (c["gone"] or c["open"] or i in peek)]
+        mine, f = st["p"][1]["mem"], st["flow"]
+        out += [f"第 {i} 杯" for i, c in enumerate(st["cups"]) if c["k"] and not mine.get(str(i), {}).get("k") or c["m"] > 1 and str(i) not in mine or "x" in c]
+        out += ["對方知道什麼"] if st["p"][0]["mem"] else []
+        out += ["對方動了哪一杯"] if f and f["by"] == 0 and ("cup" in f or "list" in f) else []
+        ev = st.get("ev") or {}
+        out += ["動畫資料"] if ev.get("s") == 0 and ev.get("c") in ("look", "dbl", "flip") and {"w", "o", "m"} & set(ev) else []
+        out += ["對方的訊息"] if st["note"] and st["note"]["by"] == 0 and st["note"]["me"] else []
     return out + (["對方手牌"] if any(st["p"][0]["hand"]) else [])
 
 

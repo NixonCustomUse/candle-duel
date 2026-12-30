@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Core } = new Function(fs.readFileSync(path.join(__dirname, '../src/core.js'), 'utf8') + ';return {Core}')();
-const mk=h=>{const S=Core.start({names:[['甲'],['乙']]});S.phase='pick';S.turn=0;S.first=0;S.cups=['s3','s1','s5'].map(k=>({k,m:1,by:null,gone:false,open:false}));S.p[0].lvl=S.p[1].lvl=30;S.p[0].hand=h;S.p[1].hand=[];S.p[0].coins=99;return S};
+const mk=h=>{const S=Core.start({names:[['甲'],['乙']]});S.phase='pick';S.turn=0;S.first=0;S.cups=['s3','s1','s5'].map(k=>({k,m:1,by:null,gone:false}));S.p[0].lvl=S.p[1].lvl=30;S.p[0].hand=h;S.p[1].hand=[];S.p[0].coins=99;S.menu=['s1','s3','s5'];return S};
 const ok=(c,m)=>{if(!c)throw Error(m);console.log('✓',m)};
 const play=(S,c,x)=>{const i=S.p[0].hand.indexOf(c);if(i<0||!Core.act(S,0,'play',i))return false;return x===undefined||Core.act(S,0,'cup',x)};
 let S=mk(['kiss','dbl']);ok(play(S,'kiss')&&play(S,'dbl',2),'先吐給你再加倍');Core.act(S,0,'cup',2);Core.act(S,1,'cup',1);Core.act(S,0,'ready');Core.act(S,1,'ready');ok(S.res[0].n===0&&S.res[1].n===21,`5 ×4 全吐過去：我 ${S.res[0].n}，他 ${S.res[1].n}`);
@@ -18,3 +18,11 @@ S=mk(['both','ice']);play(S,'both');Core.act(S,0,'cup',0);ok(Core.blocked(S,0,'i
 S=mk([]);S.phase='kind';let same=0;for(let i=0;i<3000;i++){const a=S.cups.map(c=>c.k).sort().join();S.p[0].coins=999;S.p[0].wines=0;Core.act(S,0,'reroll');same+=a===S.cups.map(c=>c.k).sort().join()}ok(same===0,'換 3000 次，沒有一次換到一樣的');
 for(const r of['blind','spirit','curse']){S=mk([]);S.phase='kind';S.rules=[r];for(let i=0;i<300;i++){S.p[0].coins=999;S.p[0].wines=0;if(!Core.act(S,0,'reroll'))throw Error(r)}}ok(1,'有詭計的時候也不會卡住');
 S=mk([]);S.phase='kind';S.rules=['arm'];ok(!Core.act(S,0,'reroll')&&S.p[0].coins===99,'酒被定死的那輪不收錢');
+// 保密：同一張牌用在不同杯子、硬幣翻出不同結果，對方那邊拿到的資料要一字不差
+const seen=(c,x,call,r)=>{const S=mk([c,'ice']);Core.rnd=()=>r;const out=[];const snap=()=>out.push(JSON.stringify(Core.view(S,1)));
+  Core.act(S,0,'play',0);snap();Core.act(S,0,'cup',x);snap();if(c==='look')Core.act(S,0,'peeked');if(c==='flip')Core.act(S,0,'call',call);snap();Core.act(S,0,'cup',2);snap();Core.act(S,1,'cup',1);snap();return out.join('\n')};
+for(const c of['look','dbl','flip']){const all=[];for(const x of[0,1,2])for(const call of[0,1])for(const r of[.01,.99]){all.push(seen(c,x,call,c==='look'?.99:r))}ok(new Set(all).size===1,`${Core.CARD[c].n}：對方完全看不出動了哪一杯`)}
+Core.rnd=Math.random;
+S=mk(['dbl','look']);S.p[1].lvl=0;S.p[1].hand=['look'];play(S,'dbl',1);ok(Core.view(S,0).cups[1].m===4&&Core.view(S,1).cups[1].m===1,'自己看得到 ×4，對方看不到');
+Core.act(S,0,'cup',0);Core.act(S,1,'play',0);Core.act(S,1,'cup',1);{const v=Core.view(S,1).cups[1];ok(v.k==='s1'&&v.m===4,'對方點火照到那杯，就會發現被加倍過')}
+S=mk([]);S.p[0].coins=50;S.phase='kind';Core.act(S,0,'reroll');Core.act(S,0,'reroll');const c1=Core.wineCost(S,0);Core.act(S,0,'pour');Core.act(S,0,'cup',0);Core.act(S,1,'cup',1);Core.act(S,0,'ready');Core.act(S,1,'ready');Core.act(S,0,'next',S.round);ok(c1===4&&Core.wineCost(S,0)===2,'換酒漲到 4，下一輪回到 2');
