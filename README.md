@@ -104,6 +104,6 @@ python3 tests/one_phone.py    同一支手機：打完整局，中途重新整�
 
 ## 語音
 
-日文女聲用 [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/) 產生，用語速和語調做出俏皮、突然變暗的反差。
+日文女聲是 AI 合成的，用 [Irodori-TTS v5](https://github.com/Aratako/Irodori-TTS)（MIT 授權）。聲音是用文字描述設計出來的成年女性，不是模仿任何人。
 
-**語音：VOICEVOX Nemo**（使用時一定要標這行，[條款](https://voicevox.hiroshiba.jp/nemo/term/)）
+台詞和演法都在 `design/voice.py` 的 `LINES`，`[ ]` 裡是演技提示。改了哪幾種就重錄哪幾種，用法寫在檔案開頭。
