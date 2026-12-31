@@ -90,6 +90,7 @@ python3 tests/one_phone.py    同一支手機：打完整局，中途重新整�
 都在 `src/core.js`：
 
 - `CARD`：每張牌的醉酒度門檻和效果
+- `design/voice.py` 的 `LINES`：日文女聲什麼時候說什麼，改完重跑就會更新 `src/voice.js`
 - `WINE`：十種酒的名稱，每種酒對應一張牌，喝了就拿到
 - `TIER`：四級醉酒度的門檻和手牌上限
 - `RULE`：詭計
@@ -100,3 +101,9 @@ python3 tests/one_phone.py    同一支手機：打完整局，中途重新整�
 玩法參考《酒鬼女神的酒詭》（PUKEY GODDESS SHOT TRICK）。名稱、文字、美術和程式都是重新做的，沒有使用原作的素材。
 
 字型是 [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC)，SIL Open Font License 1.1。
+
+## 語音
+
+日文女聲用 [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/) 產生，再加工成帶氣音的聲線。
+
+**語音：VOICEVOX Nemo**（使用時一定要標這行，[條款](https://voicevox.hiroshiba.jp/nemo/term/)）

@@ -80,12 +80,16 @@ async def main():
         await host.click("[data-a=open]")
         await sit(guest)
 
-        idle = 0
+        idle, spoke = 0, set()
         for n in range(6000):
             q = random.choice((host, guest))
             if ENGINE == "chromium":
                 await q.bring_to_front()
             bad.update(await q.evaluate(LAYOUT))
+            # 兩支手機放同一桌，同一句不能兩邊一起說
+            says = [await x.evaluate("Candle.said") for x in (host, guest)]
+            spoke.update(x for x in says if x)
+            assert not says[0] or says[0] != says[1], f"兩支手機同時說「{says[0]}」"
             if n == 150:  # 客人整頁關掉再開，要能坐回去接著玩
                 before = await host.evaluate("Candle.M.round")
                 await guest.close()

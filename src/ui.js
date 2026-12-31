@@ -35,7 +35,7 @@ addEventListener('scroll',()=>{if(document.activeElement?.tagName!=='INPUT'&&(sc
 
 /* ---------- 聲音 ---------- */
 let ac=null;
-const au=()=>{if(mute)return null;try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume();return ac}catch{return null}};
+const au=()=>{if(mute)return null;try{ac??=new AudioContext();if(ac.state!=='running')ac.resume();return ac}catch{return null}};
 function tone(f,t,d,type='sine',v=.16,to=f){const a=au();if(!a)return;const n=a.currentTime+t,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(a.destination);o.start(n);o.stop(n+d)}
 let hiss=null;
 function noise(t,d,v,f,q=1,to=f){const a=au();if(!a)return;if(!hiss){hiss=a.createBuffer(1,a.sampleRate,a.sampleRate);const x=hiss.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}
@@ -48,7 +48,38 @@ const sfx={
   coin(t=0,k=1){for(let i=0;i<k;i++){tone(1976,t+i*.07,.08,'square',.035);tone(2637,t+i*.07+.05,.22,'square',.03)}},
   pour(t=0,d=1){noise(t,d,.09,900,3,1700)},gulp(t=0){for(let i=0;i<3;i++)tone(210,t+i*.42,.13,'sine',.17,120)},
   end(){for(const t of[0,.8,1.6]){tone(165,t,2,'sine',.18);tone(415,t,1.4,'sine',.06)}}};
-addEventListener('pointerdown',()=>au(),{passive:true});
+addEventListener('pointerdown',()=>{au();idle()},{passive:true});
+
+/* ---------- 語音 ---------- */
+// 日文女聲，句子在 voice.js。兩支手機常常放在同一桌，同一件事只有一支出聲：她在對誰說話，就由誰的手機說
+let va=null,vn=0,turnKey='',nagged='',idleT=0;const said={};
+const near=s=>me===null||!!bot||s===me;
+const hush=()=>{vn++;if(!va)return;const {n,g}=va;va=null;try{g.gain.setTargetAtTime(0,ac.currentTime,.04);n.stop(ac.currentTime+.2)}catch{}};
+/** k 哪種情況、t 幾秒後說、p 多常說、soft 正在說別句的話就算了 */
+async function voice(k,t=0,p=1,soft=0){
+  if(mute||conf.talk===false||document.hidden||typeof VOICE==='undefined'||soft&&va||Math.random()>p)return;
+  const a=au(),l=VOICE[k];if(!a||!l)return;
+  let i;do i=Math.floor(Math.random()*l.length);while(l.length>1&&i===said[k]);said[k]=i;
+  const left=va?va.end-a.currentTime:0;if(left>0&&left<t+1.3)t=Math.max(t,left+.12);else hush(); // 上一句快說完了就等她說完
+  const id=++vn,t0=performance.now();
+  try{
+    const s=atob(l[i]),u=new Uint8Array(s.length);for(let j=0;j<s.length;j++)u[j]=s.charCodeAt(j);
+    const b=await a.decodeAudioData(u.buffer);if(id!==vn||mute||a.state!=='running')return;
+    const n=a.createBufferSource(),g=a.createGain();n.buffer=b;g.gain.value=.9;n.connect(g).connect(a.destination);
+    n.onended=()=>{if(va?.n===n)va=null};const at=a.currentTime+Math.max(0,t-(performance.now()-t0)/1000);n.start(at);va={n,g,k,r:S?.round,end:at+b.duration};
+  }catch{}
+}
+const drunk=n=>n<0?'water':!n?'zero':n<4?'low':n<10?'mid':'high'; // 喝了多少說什麼
+// 輪到你了：有時候招呼一聲；二十秒沒動靜就催一次，一回合最多催一次
+function idle(){
+  clearTimeout(idleT);if(!turnKey||nagged===turnKey)return;
+  idleT=setTimeout(()=>{if(sheet||busy)return idle();nagged=turnKey;voice('idle',0,1,1)},20000);
+}
+function myTurn(){
+  const k=S&&['rule','kind','pick'].includes(S.phase)&&(me===null||S.turn===me)?[S.round,S.phase,S.turn].join():'';
+  if(k===turnKey)return;
+  turnKey=k;if(k&&S.phase==='pick')voice('pick',.2,.35,1);idle();
+}
 
 /* ---------- 演動畫 ---------- */
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -209,7 +240,8 @@ function resInfo(i){ // 只給數值：喝多少、醉酒度變成多少
 const gotRow=r=>r.got.length?`<div class="got" aria-label="拿到的牌">${r.got.map(b=>tag(b)).join('')}</div>`:'';
 const resPanel=(r,btn)=>T(r.head)+mid(gotRow(r))+`<div class="stack">${btn??b1(r.n?'喝完了':'下一輪','next')}${b3('認輸','ask')}</div>`;
 async function result(){
-  const r=resInfo(me);shownRes=S.last.round;
+  const r=resInfo(me),o=resInfo(1-me);shownRes=S.last.round;
+  if(bot||r.n>o.n||r.n===o.n&&me===0)voice(drunk(r.n),r.n?1.5:.4,.85); // 喝比較多的那支手機說
   clearFx();marks.innerHTML='';cups(none,1);dim(0);night(false);st.classList.remove('cut');
   if(r.n){
     const L0=lvOf(r.n)-84,col=`--wp:${r.col};--wh:${r.hi}`;
@@ -226,6 +258,7 @@ async function result(){
 function nextRound(){if(M?.phase==='reveal'&&M.round===S.last.round)act(me??0,'next',M.round)}
 async function clink(){
   const A=resInfo(me),B=resInfo(1-me),lv=r=>lvOf(r.sum),txt=r=>Core.amount(r.sum);
+  if(me!==1)voice('clink',.1);
   marks.innerHTML='';clearFx();const long=Math.max(width(txt(A)),width(txt(B)))>2.6;
   ui.innerHTML=`<div id="panel"><div class="am${long?' t':''}">${[A,B].map(r=>`<div><b>${txt(r)}</b><span>${E(r.i)}</span></div>`).join('')}</div></div>`;
   const l=put('clink',{},`--a:${lv(A)-40}px;--b:${lv(B)-40}px;--ca:${PINK};--cb:${PINK}`);cups(none,1);dim(0);
@@ -326,7 +359,7 @@ async function trick(ev,prev){
     sfx.coin(0,Math.min(4,k));sfx.land(.42);await wait(1100);
   }
   const e=put('e'+n);if(sw){const q=e.querySelector(`.e${n}-lit`);if(q)q.style.display='none'}
-  clearOld(e);night(true,1);go([e],0,1);for(let i=0;i<n;i++)sfx.land(.44+i*.1);sfx.snap(1.2);sfx.burn(1.27,.75);
+  clearOld(e);night(true,1);go([e],0,1);for(let i=0;i<n;i++)sfx.land(.44+i*.1);sfx.snap(1.2);sfx.burn(1.27,.75);if(near(S.turn))voice('trick',1.3,.6);
   await wait(1860);setTimeout(()=>e.remove(),360);
   for(let i=0;i<n;i++){
     const r=l[i],y=put('r-'+r);if(i)clearOld(y);const last=n===1&&!hot;
@@ -340,6 +373,7 @@ const clearOld=keep=>[...fx.children].forEach(c=>c!==keep&&c.remove());
 /* ---------- 洗亂 ---------- */
 async function deal(blind){
   clearFx();marks.innerHTML='';dim(0);night(false);st.classList.add('cut');
+  if(near(S.turn))voice('deal',.2,.4,1);
   if(me===null){await hotDeal(blind);return}
   ui.innerHTML=`<div id="bar"><span class="menu">${MENU}</span>${who(1-me,0,1)}</div><div id="panel">${T(blind?'這輪不告訴你有什麼':'看清楚，要洗亂了')}${mid(hand(me,1))}<div class="foot">${who(me,0)}</div></div>`;
   const m=blind?[]:S.menu,y=put('deal',Object.fromEntries([0,1,2].map(i=>['l'+i,m[i]?label(m[i]):'？'])),[0,1,2].map(i=>`--v${i}:${m[i]?full(m[i]).lv-40:0}px;--c${i}:${m[i]?full(m[i]).col:PINK}`).join(';'));
@@ -410,7 +444,7 @@ async function hotDeal(blind){
   await wait(1400);
 }
 async function hotClink(){
-  const R=.86,X=195;
+  const R=.86,X=195;voice('clink');
   hotView(`<g class="tc" id="u1">${topc(0,0,0,R)}</g><g class="tc" id="u2">${topc(1,0,0,R)}</g><g id="sp" transform="translate(195 422)" opacity="0"><path d="M-46-10L-76-18M-46 10L-76 18M46-10L76-18M46 10L76 18M-50 0H-88M50 0H88" stroke="#fff2c4" stroke-width="5" stroke-linecap="round"/><g fill="#fff2c4"><circle cx="-92" cy="-14" r="5"/><circle cx="-70" cy="26" r="7"/><circle cx="90" cy="16" r="6"/><circle cx="72" cy="-28" r="7"/><circle cx="104" cy="-6" r="4"/></g></g>`,'',()=>mid(''));
   const go2=(e,d)=>e.animate([{transform:`translate(${X}px,${422+d*240}px)`,easing:'cubic-bezier(.6,0,.9,.6)'},{transform:`translate(${X}px,${422+d*40}px)`,offset:.55,easing:'cubic-bezier(.1,.8,.3,1)'},{transform:`translate(${X}px,${422+d*44}px)`}],{duration:850,fill:'both'});
   go2($('#u1'),-1);go2($('#u2'),1);$('#sp').animate([{opacity:0,transform:'translate(195px,422px) scale(.2)',offset:0},{opacity:0,transform:'translate(195px,422px) scale(.3)',offset:.54},{opacity:1,transform:'translate(195px,422px) scale(.4)',offset:.55,easing:'cubic-bezier(.1,.8,.3,1)'},{opacity:1,transform:'translate(195px,422px)',offset:.8},{opacity:0,transform:'translate(195px,422px) scale(1.1)'}],{duration:850,fill:'both'});
@@ -432,13 +466,13 @@ function hotOver(){
 /* ---------- 一件一件演 ---------- */
 async function present(ev,prev){
   sel=[null,null];
-  if(ev.k==='begin'){clearFx();shownRes=0}
-  if(ev.k==='card')await cut(ev,prev);
-  else if(ev.k==='reroll')sfx.coin(0,2);
-  else if(ev.k==='over')sfx.end();
+  if(ev.k==='begin'){clearFx();shownRes=0;if(me!==1)voice('start',.3)}
+  if(ev.k==='card'){if(!ev.slip&&near(['bell','kiss'].includes(ev.c)?1-ev.s:ev.s))voice(ev.c,.35);await cut(ev,prev)}
+  else if(ev.k==='reroll'){sfx.coin(0,2);if(near(ev.s))voice('reroll',.1,.7)}
+  else if(ev.k==='over'){sfx.end();const w=me!==null&&S.loser===1-me;voice(w?'win':'lose',w&&!bot?4:.9)} // 先說輸的，再說贏的
   else if(ev.k!=='swap')sfx.tap();
   if(S.last&&S.last.round>shownRes&&(ev.rv||prev&&S.last.round>(prev.last?.round||0))){ // 揭曉
-    if(me===null){shownRes=S.last.round;hotScene(0);st.classList.remove('cut');if(S.last.p.every(p=>p.cups.length))await hotClink();hotSum(1);sfx.gulp(.6);await wait(4200);nextRound()}
+    if(me===null){shownRes=S.last.round;hotScene(0);st.classList.remove('cut');if(S.last.p.every(p=>p.cups.length))await hotClink();hotSum(1);sfx.gulp(.6);voice(drunk(Math.max(S.res[0].n,S.res[1].n)),.7,.85);await wait(4200);nextRound()}
     else{if(S.last.p.every(p=>p.cups.length))await clink();await result()}
   }
   if(S.phase==='rule'&&(ev.ru||!prev||prev.phase!=='rule')){await trick(ev,prev);if(me===null){render();hotRule('go')}}
@@ -453,7 +487,7 @@ async function pump(){
     try{await present(ev,prev)}catch(e){console.error(e)}
     skip=null;if(!S)break;if(!Q.length||!['reveal'].includes(S.phase))render();
   }
-  busy=false;lost();save();botTurn();
+  busy=false;lost();save();myTurn();botTurn();
 }
 // 單人模式：畫面演完，酒保想一下再動。你在看說明的時候他會等
 let botT=0,botK=null;
@@ -494,7 +528,7 @@ function act(s,k,x){
 function begin(){botK=null;clearTimeout(botT);if(bot)bot=Bot.fresh();M=Core.start({names:conf.names,limit:bot?Bot.LIMIT:0});awake();Q=[];if(skip)skip();const ev={n:++evN,s:0,x:0,k:'begin',dl:M.phase==='pick'?1:0};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}
 function awake(){try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M)awake()});
-function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK=null;clearTimeout(botT);M=S=null;Q=[];sheet=null;page='home';saved=null;if(skip)skip();lobbyKey='';save();render();lost()}
+function home(){if(!bot&&(me!==null||Net.role||Net.want))Net.leave();me=bot=botK=null;clearTimeout(botT);M=S=null;Q=[];sheet=null;page='home';saved=null;hush();turnKey='';clearTimeout(idleT);if(skip)skip();lobbyKey='';save();render();lost()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({conf,mute,me:me===0?0:null,bot,code:me===0&&!bot&&Net.web?Web.code:undefined,S:!M||M.phase==='over'||me===1?null:M}));
   // 這個分頁正在玩：手機把頁面關掉又重開時，直接接著玩
   if(M&&M.phase!=='over'&&me!==1)sessionStorage.setItem('cx-in','1');else sessionStorage.removeItem('cx-in')}catch{}}
@@ -508,14 +542,15 @@ const myLvl=()=>S?S.p[me??0].lvl:null;
 function drawSheet(){
   if(!sheet){sh.innerHTML='';return}
   const [k,x]=sheet,now=S?Core.tier(myLvl()):-1;let h='';
-  if(k==='menu')h=page1(`<header style="padding-bottom:8px"><h1 style="font-size:32px">第 ${S.round} 輪</h1><button type="button" class="x" ${a('shut')}>關上</button></header><button type="button" class="row" ${a('how')}>怎麼玩</button><button type="button" class="row" ${a('deck')}>手牌一覽</button><button type="button" class="row" ${a('mute')}>聲音<span>${mute?'關':'開'}</span></button><button type="button" class="row r" ${a('ask')}>認輸</button>`,'mn');
-  else if(k==='how'){const I=window.Install?.();h=page1(head('怎麼玩')+`<ol class="how">${HOW.map((t,i)=>`<li><i>${i+1}</i><span>${t}</span></li>`).join('')}</ol><button type="button" class="row" style="margin-top:14px" ${a('deck')}>手牌一覽</button>${S?'':`<button type="button" class="row" ${a('mute')}>聲音<span>${mute?'關':'開'}</span></button>`}${I?`<div style="border-top:1.5px solid #b2935c;padding-top:12px"><p style="font-size:20px">放到主畫面，像 app 一樣開</p><p class="t">${I.text}</p>${I.go?`<button type="button" class="b1" style="margin:12px 0 8px;height:60px;font-size:23px" ${a('install')}>安裝</button>`:''}</div>`:''}`,'full')}
+  if(k==='menu')h=page1(`<header style="padding-bottom:8px"><h1 style="font-size:32px">第 ${S.round} 輪</h1><button type="button" class="x" ${a('shut')}>關上</button></header><button type="button" class="row" ${a('how')}>怎麼玩</button><button type="button" class="row" ${a('deck')}>手牌一覽</button>${soundRows()}<button type="button" class="row r" ${a('ask')}>認輸</button>`,'mn');
+  else if(k==='how'){const I=window.Install?.();h=page1(head('怎麼玩')+`<ol class="how">${HOW.map((t,i)=>`<li><i>${i+1}</i><span>${t}</span></li>`).join('')}</ol><button type="button" class="row" style="margin-top:14px" ${a('deck')}>手牌一覽</button>${S?'':soundRows()}${I?`<div style="border-top:1.5px solid #b2935c;padding-top:12px"><p style="font-size:20px">放到主畫面，像 app 一樣開</p><p class="t">${I.text}</p>${I.go?`<button type="button" class="b1" style="margin:12px 0 8px;height:60px;font-size:23px" ${a('install')}>安裝</button>`:''}</div>`:''}<p class="t" style="margin-top:14px">語音：VOICEVOX Nemo</p>`,'full')}
   else if(k==='deck'){const on=i=>i===now?' class="on"':'';h=page1(head('手牌')+`<div class="dk hd"><div>醉酒度<br>手牌上限</div>${TIER.map((t,i)=>`<div${on(i)}><b>${t.at}</b>${t.hand} 張</div>`).join('')}</div>${Object.keys(INFO).map(c=>`<button type="button" class="dk rw" ${a('info',c)}><span class="k">${icon(c)}<span><b${c==='liver'?' class="s"':''}>${CARD[c].n}</b><small>${Core.WINE[c]}</small></span></span>${INFO[c][1].map((v,i)=>`<span${on(i)}>${v}</span>`).join('')}</button>`).join('')}<p style="border-top:1.5px solid #b2935c;padding-top:7px;font-size:15px;line-height:1.4;font-weight:700;color:#4a3018">喝到左邊寫的酒，就拿到那張牌。點一張看說明。</p>`,'full')}
   else if(k==='info'){const I=INFO[x],lock=i=>I[1][i]===LOCK;h=page1(`<header><h1>${CARD[x].n}</h1><button type="button" class="x" ${a('deck')}>返回</button></header><div class="pic">${icon(x).replace(/#2a160c|#ead8ad/g,c=>c==='#2a160c'?'#ead8ad':'#1c100b')}</div><h2>${I[2]}</h2><p class="t">${I[3]}${CARD[x].lv?`醉酒度 ${CARD[x].lv} 才能出。`:''}</p><p class="t">喝到${Core.WINE[x]}就會拿到。</p><div class="lv4">${TIER.map((t,i)=>{const v=I[1][i],p=lock(i)||v==='—'?0:v==='一定'?100:v.endsWith('%')?parseInt(v):parseInt(v.replace('×',''))/parseInt(I[1][3].replace('×',''))*100;return `<div class="${i===now?'on':lock(i)?'no':''}"><b>醉酒度 ${t.at}</b><u><i style="width:${p}%"></i></u><span>${lock(i)?'還不能出':v==='—'?'沒有加成':v==='一定'?v+I[0]:v.endsWith('%')?`${v} ${I[0]}`:`${I[0]} ${v}`}</span></div>`}).join('')}</div>`,'full');
     }
   else if(k==='tricks'){const left=Math.max(1,Math.ceil((3-S.prog)/(Core.has(S,'x2')?2:1)));h=page1(`<header><span style="font-size:18px;color:#5b4426">再 ${left} 輪換新的一組</span><button type="button" class="x" ${a('shut')}>關上</button></header>${S.rules.map(r=>`<div class="tr"><b>${RULE[r].n}</b><p>${RULE[r].t}</p></div>`).join('')}`)}
   else if(k==='ask'){const s=x??me??0;h=`<div style="position:absolute;inset:0;background:${INK};box-shadow:0 0 0 60px ${INK};${me===null&&s===1?'transform:rotate(180deg)':''}"><div style="position:absolute;inset:0"><img src="${ART.dark}" alt="" style="position:absolute;left:calc(0px - var(--ex));top:${G.Y}px;width:calc(390px + 2*var(--ex));height:844px"><svg aria-hidden="true" width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:${G.Y}px">${at(195,glass('q',77),460,.6)}</svg></div><div class="bigt" style="top:${176+G.Y*.6}px;font-size:66px">真的認輸？</div><div id="panel">${T('按下去這局就結束','','l')}${mid('')}<div class="stack">${b1('再撐一下','shut')}${b3('認輸','quit',s)}</div></div></div>`}
-  sh.innerHTML=h;
+  // 同一頁重畫（按了開關）不要跳回最上面
+  const y=sh.dataset.k===k?sh.querySelector('.pg')?.scrollTop||0:0;sh.innerHTML=h;sh.dataset.k=k;if(y)sh.querySelector('.pg').scrollTop=y;
 }
 
 /* ---------- 首頁、開桌、坐下 ---------- */
@@ -604,12 +639,14 @@ function render(){
   drawSheet();
 }
 
+const soundRows=()=>`<button type="button" class="row" data-a="mute">聲音<span>${mute?'關':'開'}</span></button><button type="button" class="row" data-a="talk">語音<span>${mute||conf.talk===false?'關':'開'}</span></button>`;
+
 /* ---------- 操作 ---------- */
 const doShare=()=>{const t={title:'燭影對飲',text:`${Net.nm}找你喝一杯，桌號 ${Web.code}`,url:link()};if(navigator.share)navigator.share(t).catch(()=>{});else navigator.clipboard.writeText(t.url).then(()=>tip('連結複製好了')).catch(()=>tip(t.url,6000))};
 const myName=d=>conf.me.trim()||d;
 const DO={
-  menu(){sheet=['menu']},how(){sheet=['how']},deck(){sheet=['deck']},info(x){sheet=['info',x]},tricks(){sheet=['tricks']},shut(){sheet=null},ask(x,s){sheet=['ask',s]},
-  mute(){mute=!mute;save()},install(){window.Install?.().go?.()},
+  menu(){sheet=['menu']},how(){sheet=['how']},deck(){sheet=['deck']},info(x){sheet=['info',x]},tricks(){sheet=['tricks']},shut(){sheet=null},ask(x,s){sheet=['ask',s];voice('ask',0,.8)},
+  mute(){mute=!mute;if(mute)hush();save()},talk(){const on=mute||conf.talk===false;conf.talk=on;if(on){mute=false;voice('mid')}else hush();save()},install(){window.Install?.().go?.()},
   quit(x){sheet=null;act(+x,'quit')},
   sel(x,s){const i=me===null?s:0;if(S.flow)return;sel[i]=sel[i]===+x?null:+x;sfx.tap();render()},unsel(x,s){sel[me===null?s:0]=null;sfx.tap();render()},
   again(){if(me===1)Net.send('again');else begin()},home,no(){},gone:lostPage,stay(){$('#lost')?.remove()},
@@ -686,7 +723,7 @@ function boot(d){
   if(Net.web){const c=Net.lastCode();if(c&&!S)Net.sit(c,myName('青席'));addEventListener('hashchange',()=>{page='home';lobby()});return}
   const seat=Net.lastSeat();if(seat&&!S){const f=Net.on.change;Net.on.change=()=>{f();if(!M&&Net.state==='on'&&!Net.role&&Net.tables().some(t=>t.id===seat&&!t.full)){Net.on.change=f;Net.join(seat,myName('青席'))}}}
 }
-window.Candle={get S(){return S},get M(){return M},get busy(){return busy},
+window.Candle={get said(){return va&&`${va.k}@${va.r}`},get S(){return S},get M(){return M},get busy(){return busy},
   ...(navigator.webdriver&&{poke(f){new Function('S',f)(M);M.v=0;Core.mend(M);const ev={n:++evN,s:0,x:0,k:'tap'};show(eyes(0),ev);if(me===0)Net.push(Core.view(M,1),ev)}})}; // 測試用
 const hotr=window.claude?.hot;
 hotr?.snapshot?.(()=>({conf,mute,S:me===1?null:M,me:me===0?0:null,bot}));
