@@ -104,6 +104,6 @@ python3 tests/one_phone.py    同一支手機：打完整局，中途重新整�
 
 ## 語音
 
-日文女聲用 [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/) 產生，再加工成帶氣音的聲線。
+日文女聲用 [VOICEVOX Nemo](https://voicevox.hiroshiba.jp/nemo/) 產生，用語速和語調做出俏皮、突然變暗的反差。
 
 **語音：VOICEVOX Nemo**（使用時一定要標這行，[條款](https://voicevox.hiroshiba.jp/nemo/term/)）

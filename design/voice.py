@@ -1,4 +1,4 @@
-"""日文女聲。用 VOICEVOX Nemo 唸，再加工成俏皮、會突然變暗的病嬌聲線，輸出 src/voice.js。
+"""日文女聲。用 VOICEVOX Nemo 唸，語速和語調做出俏皮、突然變暗的反差，輸出 src/voice.js。
 
 用法：python3 design/voice.py 引擎資料夾 [試聽資料夾]
 引擎資料夾要有：voicevox_core 0.16.4（pip 裝好）、onnxruntime、open_jtalk 字典、n0.vvm（voicevox_vvm 0.16.4）
@@ -12,12 +12,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pyworld as pw
 import soundfile as sf
 from scipy.signal import fftconvolve, lfilter
 
 ROOT = Path(__file__).resolve().parent.parent
-STYLE = 10005  # 女聲 1：甜和暗的反差最大
+STYLE = 10004  # 女聲 3：最清楚，語調起伏也最大
 
 # 什麼時候說什麼。同一種情況有幾句就隨機挑。
 # 病嬌的反差：「|」前面甜，後面突然變低、變慢、沒有起伏
@@ -33,7 +32,7 @@ LINES = {
     "both": ["えっ、二杯も飲むの？", "もっと飲んで、もっともっと！"],
     "ice": ["冷たくしないでよ！", "頭、冷やしちゃう？"],
     "spill": ["あーあ、こぼしちゃった！", "せっかく、いれてあげたのに。|ひどいね。"],
-    "flip": ["表と裏、どっちが好き？", "当たるまで、やめちゃだめだよ？"],
+    "flip": ["おもてと、うら、どっちが好き？", "当たるまで、やめちゃだめだよ？"],
     "wash": ["いらないカードは、ぽいっ！", "全部、忘れちゃおう？|わたしのことは、覚えててね。"],
     "dbl": ["もっともっと、濃くしちゃうね！", "愛情、たっぷり入れたよ？|残さないでね。"],
     "bell": ["わたしの目を見て？|ほら、もう動けない。", "だんだん、飲みたくなるよ？"],
@@ -48,9 +47,9 @@ LINES = {
     "win": ["あなたの勝ち！|ますます、好きになっちゃった。", "つよいつよい！ ねえ、もう一回遊ぼう？"],
     "lose": ["あなたの負け！|これで、ずっと一緒だね。", "おやすみ！|夢の中でも、待ってるね。"],
 }
-# 兩種心情：速度、音高、起伏、尾音長度、尾音往上或往下（半音）、氣息、耳語、共鳴、前面停多久
-SWEET = dict(speed=1.06, pitch=.045, inton=1.5, tail=1.3, bend=1.9, breath=.3, whisper=.14, deep=1.01, gap=0)
-DARK = dict(speed=.8, pitch=-.055, inton=.5, tail=1.25, bend=-1.2, breath=.7, whisper=.75, deep=.965, gap=.2)
+# 兩種心情，都只用引擎自己的語速、音高、起伏。不要再拆開重組聲音，會有電子味。gap：前面停多久
+SWEET = dict(speed=1.04, pitch=.015, inton=1.2, gap=0)
+DARK = dict(speed=.86, pitch=-.035, inton=.8, gap=.22)
 
 
 class Voice:
@@ -63,12 +62,10 @@ class Voice:
             with VoiceModelFile.open(str(d / m)) as f:
                 self.s.load_voice_model(f)
 
-    def raw(self, text, style=STYLE, speed=1, pitch=0, inton=1, tail=1.3, **_):
+    def raw(self, text, style=STYLE, speed=1, pitch=0, inton=1, **_):
         q = self.s.create_audio_query(text, style)
         q.speed_scale, q.pitch_scale, q.intonation_scale = speed, pitch, inton
-        q.pre_phoneme_length, q.post_phoneme_length = .04, .08
-        ms = q.accent_phrases[-1].moras
-        ms[-1].vowel_length *= tail  # 尾音拉長
+        q.pre_phoneme_length, q.post_phoneme_length = .06, .1
         x, sr = sf.read(io.BytesIO(self.s.synthesis(q, style)))
         return x.astype(float), sr
 
@@ -78,64 +75,34 @@ class Voice:
         for i, part in enumerate(text.split("|")):
             m = dark if i else sweet
             x, sr = self.raw(part, style, **m)
-            y = charm(x, sr, m)
-            out += [np.zeros(int(sr * m["gap"])), y * (.92 if i else 1)]
+            out += [np.zeros(int(sr * m["gap"])), level(trim(x, sr)) * (.88 if i else 1)]
         return room(np.concatenate(out), sr, seed), sr
 
 
-def trim(z, sr, db=.012):
+def trim(z, sr, db=.008):
     a = np.flatnonzero(np.abs(z) > db * np.abs(z).max())
-    return z[max(0, a[0] - int(sr * .02)):a[-1] + 1]
+    return z[max(0, a[0] - int(sr * .03)):a[-1] + 1 + int(sr * .03)]
 
 
 def level(z):
-    return z / np.sqrt((z[np.abs(z) > .05 * np.abs(z).max()] ** 2).mean()) * .16
+    return z / np.sqrt((z[np.abs(z) > .05 * np.abs(z).max()] ** 2).mean()) * .13
 
 
-def charm(x, sr, m):
-    """依心情加工：共鳴、氣息、尾音、耳語"""
-    f, t = pw.harvest(x, sr, f0_floor=70, f0_ceil=600)
-    f = pw.stonemask(x, f, t, sr)
-    sp, ap = pw.cheaptrick(x, f, t, sr), pw.d4c(x, f, t, sr)
-    n = sp.shape[1]
-    hz = np.linspace(0, sr / 2, n)
-    src = np.minimum(np.arange(n) / m["deep"], n - 1)
-    lo = src.astype(int)
-    hi = np.minimum(lo + 1, n - 1)
-    sp = np.ascontiguousarray(np.exp((1 - (src - lo)) * np.log(sp[:, lo] + 1e-16) + (src - lo) * np.log(sp[:, hi] + 1e-16)))
-    lift = m["breath"] * np.clip((hz - 900) / 5000, 0, 1) ** .7  # 高頻混進氣息，越高越多
-    ap2 = np.ascontiguousarray(np.clip(ap + (1 - ap) * lift, 1e-3, 1))
-    v = np.flatnonzero(f > 0)
-    g = f.copy()
-    if len(v):  # 尾音：甜的時候往上翹，暗的時候往下沉
-        e = v[-1]
-        w = min(int(.24 / .005), len(v))
-        k = np.arange(e - w + 1, e + 1)
-        u = np.linspace(0, 1, w)
-        g[k] *= 2 ** (m["bend"] * u ** 1.6 / 12) * (f[k] > 0)
-    y = pw.synthesize(g, sp, ap2, sr)
-    air = pw.synthesize(np.zeros_like(f), sp, np.ones_like(ap), sr)  # 同一句的純氣音，像貼在耳邊
-    c = min(len(y), len(air))
-    y, air = y[:c], lfilter([1, -.86], [1], air[:c])
-    air *= np.sqrt((y ** 2).mean() / ((air ** 2).mean() + 1e-12))
-    return level(trim(y + m["whisper"] * air, sr))
-
-
-def room(z, sr, seed, wet=.13):
-    """石頭酒窖的短迴響"""
-    L = int(sr * .9)
-    ir = lfilter([.35], [1, -.65], np.random.default_rng(seed).standard_normal(L) * np.exp(-np.arange(L) / sr * 8))
-    ir[:int(sr * .018)] = 0
+def room(z, sr, seed, wet=.05):
+    """一點點房間感，讓她像坐在吧台邊"""
+    n = int(sr * .5)
+    ir = lfilter([.35], [1, -.65], np.random.default_rng(seed).standard_normal(n) * np.exp(-np.arange(n) / sr * 11))
+    ir[:int(sr * .012)] = 0
     ir /= np.sqrt((ir ** 2).sum())
-    z = np.concatenate([z, np.zeros(int(sr * .4))])
+    z = np.concatenate([z, np.zeros(int(sr * .3))])
     z = z + wet * fftconvolve(z, ir)[:len(z)]
-    z[-int(sr * .2):] *= np.linspace(1, 0, int(sr * .2))
-    return level(trim(z, sr))
+    z[-int(sr * .15):] *= np.linspace(1, 0, int(sr * .15))
+    return trim(z, sr)
 
 
-def mp3(z, sr, kbps=40):
+def mp3(z, sr, kbps=64):
     b = io.BytesIO()
-    sf.write(b, np.tanh(z * 1.05), sr, format="WAV", subtype="PCM_16")
+    sf.write(b, np.clip(z, -.98, .98), sr, format="WAV", subtype="PCM_16")
     return subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "-", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", f"{kbps}k",
                            "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", "-"], input=b.getvalue(), capture_output=True, check=True).stdout
 
