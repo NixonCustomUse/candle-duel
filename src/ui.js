@@ -52,7 +52,7 @@ addEventListener('pointerdown',()=>{au();idle()},{passive:true});
 
 /* ---------- 語音 ---------- */
 // 日文女聲，句子在 voice.js。兩支手機常常放在同一桌，同一件事只有一支出聲：她在對誰說話，就由誰的手機說
-let va=null,vn=0,turnKey='',nagged='',idleT=0;const said={};
+let va=null,vn=0,cue=0,turnKey='',nagged='',idleT=0;const said={};
 const near=s=>me===null||!!bot||s===me;
 const hush=()=>{vn++;if(!va)return;const {n,g}=va;va=null;try{g.gain.setTargetAtTime(0,ac.currentTime,.04);n.stop(ac.currentTime+.2)}catch{}};
 /** k 哪種情況、t 幾秒後說、p 多常說、soft 正在說別句的話就算了 */
@@ -61,12 +61,12 @@ async function voice(k,t=0,p=1,soft=0){
   const a=au(),l=VOICE[k];if(!a||!l)return;
   let i;do i=Math.floor(Math.random()*l.length);while(l.length>1&&i===said[k]);said[k]=i;
   const left=va?va.end-a.currentTime:0;if(left>0&&left<t+1.3)t=Math.max(t,left+.12);else hush(); // 上一句快說完了就等她說完
-  const id=++vn,t0=performance.now();
+  const id=++vn,t0=performance.now(),r=cue;
   try{
     const s=atob(l[i]),u=new Uint8Array(s.length);for(let j=0;j<s.length;j++)u[j]=s.charCodeAt(j);
     const b=await a.decodeAudioData(u.buffer);if(id!==vn||mute||a.state!=='running')return;
     const n=a.createBufferSource(),g=a.createGain();n.buffer=b;g.gain.value=.9;n.connect(g).connect(a.destination);
-    n.onended=()=>{if(va?.n===n)va=null};const at=a.currentTime+Math.max(0,t-(performance.now()-t0)/1000);n.start(at);va={n,g,k,r:S?.round,end:at+b.duration};
+    n.onended=()=>{if(va?.n===n)va=null};const at=a.currentTime+Math.max(0,t-(performance.now()-t0)/1000);n.start(at);va={n,g,k,r,end:at+b.duration};
   }catch{}
 }
 const drunk=n=>n<0?'water':!n?'zero':n<4?'low':n<10?'mid':'high'; // 喝了多少說什麼
@@ -465,6 +465,7 @@ function hotOver(){
 
 /* ---------- 一件一件演 ---------- */
 async function present(ev,prev){
+  cue=ev.n; // 正在演哪一件事
   sel=[null,null];
   if(ev.k==='begin'){clearFx();shownRes=0;if(me!==1)voice('start',.3)}
   if(ev.k==='card'){if(!ev.slip&&near(['bell','kiss'].includes(ev.c)?1-ev.s:ev.s))voice(ev.c,.35);await cut(ev,prev)}
