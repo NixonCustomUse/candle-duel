@@ -1,10 +1,14 @@
-"""日文女聲。用 Irodori-TTS v5 演出來（MIT 授權），輸出 src/voice.js。
+"""日文女聲。用 Qwen3-TTS 1.7B Base 錄（Apache-2.0 授權），輸出 src/voice.js。
 
-用法（在 Irodori-TTS 的環境裡跑）：
-  python design/voice.py 引擎資料夾 錄音資料夾 [只重錄哪幾種…]
-引擎資料夾要有 repo/（github.com/Aratako/Irodori-TTS）和 model.safetensors（Aratako/Irodori-TTS-v5-Small）。
-聲音是用文字描述設計出來的成年女性，不是模仿任何人；design/voice-ref.flac 是她的定裝錄音，每句都照著她的聲音演。
-每句錄 TAKES 次，用辨識程式和自然度評分挑最好的一次。
+用法：
+  python design/voice.py record 工作資料夾 [只重錄哪幾種…]   # 錄音，已經有的不重錄
+  python design/voice.py choose 工作資料夾                   # 挑每句最好的一次，寫 src/voice.js
+工作資料夾要有 base/（huggingface 的 Qwen/Qwen3-TTS-12Hz-1.7B-Base）、utmos_cpu.jit（自然度評分）、
+vv/（VOICEVOX Nemo 的引擎，只拿來當標準語重音的尺，不會出現在遊戲裡）。
+
+聲音是用文字描述設計出來的成年女性，不是模仿任何人：
+  design/voice-ref.flac  她的音色
+  design/voice-act.flac  她的演法（溫柔、安靜、放不開手的病嬌）
 """
 import base64
 import difflib
@@ -19,58 +23,68 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent.parent
+ACT = "どこに行くの？帰るなんて言わないでね。わたし、ずっとここで待ってたんだから。もう、離さないよ。"  # voice-act.flac 唸的字
 TAKES = 3
-STYLE = "親しい相手をからかうような、自然で生き生きとした話し方。言葉の間を空けず、なめらかに続ける。"
-P, T, M, D, Q = "[cheerful and playful]", "[playful and teasing]", "[pouting]", "[menacingly calm]", "[coy and teasing]"
 
-# 什麼時候說什麼。同一種情況有幾句就隨機挑。D 是病嬌的那一下：笑著笑著突然冷下來
+# 什麼時候說什麼。同一種情況有幾句就隨機挑
 LINES = {
-    "start": [P + "やっと来てくれた！" + D + "ずっと待ってたんだよ。", P + "いらっしゃい！[soft giggle]" + D + "もう帰れないよ。", P + "ねえねえ、今夜もいっぱい飲もうね！"],
-    "deal": [T + "どこに行ったかわかるかな？", T + "ちゃんと見ててね、[low, hushed tone]わたしのことも。", T + "目を離しちゃだめだよ？"],
-    "pick": [P + "ねえねえどれにするの？", T + "早く早く、どれか選んで！", Q + "わたしのおすすめ、聞かないの？"],
-    "idle": [M + "ねえ、" + D + "どうして無視するの？", T + "ねえ聞いてる？" + D + "ずっと見てるよ。", M + "わたしのこと忘れてないよね？"],
-    "reroll": [M + "もう、わがままなんだから。[soft giggle]", P + "はーい、新しいのどうぞ！"],
-    "trick": ["[mischievous]いいこと思いついちゃった！[mischievous giggle]", T + "いたずらの時間だよ！", D + "逃がさないよ、絶対に。"],
-    "look": ["[mischievous]こっそり見ちゃおう！", T + "隠しても無駄だよ、" + D + "全部知ってるから。"],
-    "liver": [M + "天使なんて呼ばないで、わたしがいるのに。", D + "へえ、天使に頼るんだ。"],
-    "both": ["[excited and playful]え、二杯も飲むの？すごーい！", P + "もっと飲んで、もっともっと！"],
-    "ice": [M + "もう、冷たくしないでよ。", T + "ひんやりして気持ちいいでしょ？"],
-    "spill": [T + "あーあ、こぼしちゃった！", M + "せっかく入れてあげたのに、" + D + "ひどいね。"],
-    "flip": [T + "おもてとうら、どっちが好き？", T + "当たるまでやめちゃだめだよ？"],
-    "wash": [P + "いらないカードは、ぽいっ！", Q + "全部忘れちゃおう？[low, hushed tone]わたしのことは覚えててね。"],
-    "dbl": [P + "もっともっと濃くしちゃうね！", P + "愛情たっぷり入れたよ！" + D + "残さないでね。"],
-    "bell": [Q + "わたしの目を見て、" + D + "ほら、もう動けない。", "[hushed, teasing]だんだん飲みたくなーる。"],
-    "kiss": [P + "はい、これはあなたの分！", Q + "わたしのお酒、飲んでくれるよね？" + D + "飲むよね。"],
-    "clink": ["[cheerful and energetic]かんぱーい！", "[cheerful and energetic]乾杯だよ！"],
-    "low": [M + "えー、もう終わり？", T + "まだ足りないよ、" + D + "もっと。"],
-    "mid": ["[excited and playful]かっこいい！もっと見せて？", T + "ねえねえ、おいしい？", "[cheerful and affectionate]えらいえらい！"],
-    "high": [T + "顔真っ赤だよ？[soft giggle]かわいい。", T + "ふらふらだね、" + D + "もう逃げられないね。", "[excited and playful]すごーい、いっぱい飲んだね！"],
-    "water": [D + "ふうん、お水なんて飲むんだ。", M + "お水で逃げるの、ずるいなあ。"],
-    "zero": [M + "もう、逃げられちゃった！", M + "もう、ずるいんだから！"],
-    "ask": [M + "え、帰るの？" + D + "わたしを置いて？", M + "やだやだ、行かないで！"],
-    "win": ["[excited and playful]あなたの勝ち！[coy and affectionate]ますます好きになっちゃった。", "[excited and playful]つよーい！ねえ、もう一回遊ぼう？"],
-    "lose": [P + "あなたの負け！[soft giggle]" + D + "これでずっと一緒だね。", "[cheerful and affectionate]おやすみ、[low, hushed tone]夢の中で待ってるね。"],
+    "start": ["やっと来てくれた。ずっと待ってたんだよ。", "いらっしゃい。もう、帰さないからね。", "今夜も、わたしとだけ飲んでくれるよね？"],
+    "deal": ["どこに行ったか、わかるかな？", "ちゃんと見ててね。わたしのことも。", "目を離しちゃだめだよ？"],
+    "pick": ["ねえ、どれにするの？", "早く選んで。待つのは嫌いなの。", "わたしのおすすめ、聞かないの？"],
+    "idle": ["ねえ、どうして無視するの？", "ねえ、聞いてる？ずっと見てるよ。", "わたしのこと、忘れてないよね？"],
+    "reroll": ["もう、わがままなんだから。", "いいよ。あなたのためなら、何杯でも。"],
+    "trick": ["いいこと、思いついちゃった。", "いたずらの時間だよ。", "逃がさないよ、絶対に。"],
+    "look": ["こっそり、見ちゃおうかな。", "隠しても無駄だよ。全部、知ってるから。"],
+    "liver": ["天使なんて呼ばないで。わたしがいるのに。", "へえ、天使に頼るんだ。"],
+    "both": ["え、二杯も飲んでくれるの？うれしい。", "もっと飲んで。もっと、もっと。"],
+    "ice": ["冷たくしないでよ。泣いちゃうよ？", "ひんやりして、気持ちいいでしょ？"],
+    "spill": ["あら、こぼしちゃったね。", "せっかく入れてあげたのに。ひどいね。"],
+    "flip": ["表と裏、どっちが好き？", "当たるまで、やめちゃだめだよ？"],
+    "wash": ["いらないものは、全部捨てちゃおう。", "全部忘れていいよ。わたしのこと以外は。"],
+    "dbl": ["もっと、濃くしてあげるね。", "愛情たっぷり入れたよ。残さないでね。"],
+    "bell": ["わたしの目を見て。ほら、もう動けない。", "だんだん、飲みたくなってきたでしょ？"],
+    "kiss": ["はい、これはあなたの分。", "わたしのお酒、飲んでくれるよね？"],
+    "clink": ["乾杯しようね。", "ふたりに、乾杯。"],
+    "low": ["もう終わりなの？", "まだまだ、足りないよね？"],
+    "mid": ["いい飲みっぷりだね。もっと見せて？", "ねえ、おいしい？", "えらいね。いい子、いい子。"],
+    "high": ["顔、真っ赤だよ？かわいい。", "ふらふらだね。もう逃げられないね。", "すごい、いっぱい飲んだね。"],
+    "water": ["ふうん、お水なんて飲むんだ。", "お水で逃げるの、ずるいなあ。"],
+    "zero": ["もう、逃げられちゃった。", "ずるい。次は、逃がさないよ。"],
+    "ask": ["帰るの？わたしを置いて？", "いやだ、行かないで。"],
+    "win": ["あなたの勝ち。ますます好きになっちゃった。", "強いね。ねえ、もう一回、遊ぼう？"],
+    "lose": ["あなたの負け。これで、ずっと一緒だね。", "おやすみ。夢の中でも、待ってるからね。"],
 }
-spoken = lambda t: re.sub(r"\[[^]]*\]|<[^>]*>", "", t)
 
 
-def record(engine, out, only):
-    """每句錄幾次，存成 錄音資料夾/種類第幾句-第幾次.wav；已經有的不重錄"""
-    todo = [(k, i, n) for k, ls in LINES.items() for i in range(len(ls)) for n in range(TAKES)
-            if (not only or k in only or f"{k}{i}" in only) and not (out / f"{k}{i}-{n}.wav").exists()]
-    if not todo:
-        return
-    sys.path.insert(0, str(engine / "repo"))
-    import irodori_tts.devices as dv
-    old = dv._precision_requirement  # 官方只把 bf16 開給顯示卡，處理器有 bf16 指令也能用，省一半記憶體
-    dv._precision_requirement = lambda m, d: None if m == "bf16" and d.type == "cpu" else old(m, d)
-    from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey, SamplingRequest
-    rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=str(engine / "model.safetensors"), model_device="cpu", model_precision="bf16"))
-    for k, i, n in todo:
-        r = rt.synthesize(SamplingRequest(text=LINES[k][i], ref_wav=str(ROOT / "design" / "voice-ref.flac"), style_caption=STYLE,
-                                          cfg_scale_speaker=4, seed=101 + 37 * n + i, t_schedule_mode="nonuniform", duration_scale=.95))
-        sf.write(out / f"{k}{i}-{n}.wav", r.audio.detach().float().squeeze().numpy(), r.sample_rate)
-        print(k, i, n, flush=True)
+def record(work, only):
+    """每句錄幾次，存成 takes/種類第幾句-第幾次.wav；順便記下聲音像不像定裝錄音"""
+    import librosa
+    import torch
+    from qwen_tts import Qwen3TTSModel
+    out = work / "takes"
+    out.mkdir(exist_ok=True)
+    memo = out / "same.json"
+    same = json.loads(memo.read_text()) if memo.exists() else {}
+    torch.set_num_threads(2)
+    m = Qwen3TTSModel.from_pretrained(str(work / "base"), device_map="cpu", dtype=torch.bfloat16)
+    wav = lambda n: (librosa.load(ROOT / "design" / n, sr=24000)[0], 24000)
+    emb = lambda a: m.model.extract_speaker_embedding(audio=a.astype(np.float32), sr=24000).float().flatten()
+    who = emb(wav("voice-ref.flac")[0])
+    act = m.create_voice_clone_prompt(ref_audio=wav("voice-act.flac"), ref_text=ACT)[0]
+    act.ref_spk_embedding = m.create_voice_clone_prompt(ref_audio=wav("voice-ref.flac"), x_vector_only_mode=True)[0].ref_spk_embedding  # 演法用一段，音色用另一段
+    for n in range(TAKES + 3):  # 一輪一輪錄，先讓每句都有；點名重錄的多錄三次
+        for k, ls in LINES.items():
+            for i, t in enumerate(ls):
+                f = out / f"{k}{i}-{n}.wav"
+                if f.exists() or (only and k not in only and f"{k}{i}" not in only) or (not only and n >= TAKES):
+                    continue
+                torch.manual_seed(11 + 101 * n + i)
+                w, sr = m.generate_voice_clone(text=t, language="Japanese", voice_clone_prompt=[act], max_new_tokens=90,
+                                               temperature=.75, top_p=.9, subtalker_temperature=.8)
+                sf.write(f, w[0], sr)
+                same[f.name] = float(torch.cosine_similarity(emb(w[0]), who, 0))
+                memo.write_text(json.dumps(same))
+                print(f.name, round(len(w[0]) / sr, 1), round(same[f.name], 3), flush=True)
 
 
 def trim(z, sr, db=.012):
@@ -80,6 +94,27 @@ def trim(z, sr, db=.012):
     f = int(sr * .03)
     z[-f:] *= np.linspace(1, 0, f)
     return z
+
+
+def tighten(z, sr, keep=.3):
+    """句子和句子中間的空白最多留 keep 秒，聽起來才是一口氣說完"""
+    h = sr // 100
+    e = np.sqrt(np.convolve(z ** 2, np.ones(h * 3) / (h * 3), "same")[::h])
+    quiet, out, i = e < e.max() * .02, [], 0
+    while i < len(e):
+        j = i
+        while j < len(e) and quiet[j] == quiet[i]:
+            j += 1
+        x = z[i * h:j * h].copy()
+        if quiet[i] and i and j < len(e) and j - i > keep * 100:
+            n, w = int(keep * 50) * h, np.linspace(0, 1, h)
+            a, b = x[:n].copy(), x[-n:].copy()
+            a[-h:] *= 1 - w
+            b[:h] *= w
+            x = np.r_[a, b]
+        out.append(x)
+        i = j
+    return np.concatenate(out)
 
 
 def level(z):
@@ -95,49 +130,49 @@ def mp3(z, sr, kbps=64):
                            "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", "-"], input=b.getvalue(), capture_output=True, check=True).stdout
 
 
-def choose(engine, out):
-    """挑每句最好的一次：字要對、自然、中間不要斷太久"""
-    sys.path.insert(0, str(engine))
-    from judge import gaps, hear, mos
-    kana = lambda t: re.sub(r"[、。！？!?,.\s…「」ー〜~]", "", t)
-    memo = out / "score.json"
+def choose(work):
+    """挑每句最好的一次：字要對、語調要順、自然、是同一個人"""
+    from voice_judge import Judge
+    J = Judge(work)
+    out, memo = work / "takes", work / "takes" / "score.json"
     old = json.loads(memo.read_text()) if memo.exists() else {}
+    same = json.loads((out / "same.json").read_text())
+    kana = lambda t: re.sub(r"[、。！？!?,.\s…「」ー〜~]", "", t)
     best = {}
     for k, ls in LINES.items():
         for i, t in enumerate(ls):
-            for n in range(TAKES):
-                f = out / f"{k}{i}-{n}.wav"
-                key = f"{f.name}:{f.stat().st_mtime_ns}"
+            for f in sorted(out.glob(f"{k}{i}-*.wav")):
+                key = f"{f.name}:{f.stat().st_mtime_ns}:{t}"
                 if key not in old:
                     a, sr = sf.read(f)
-                    z = trim(a, sr)
-                    h, p = hear(z, sr)
-                    old[key] = [h, p, mos(z, sr), max(gaps(z, sr) or [0]), len(z) / sr]
-                h, p, m, g, d = old[key]
-                same = difflib.SequenceMatcher(None, kana(spoken(t)), kana(h)).ratio()
-                s = same * 2 + p * .8 + m * .35 - max(0, g - .4) * 1.5
+                    z = tighten(trim(a, sr), sr)
+                    old[key] = [*J.hear(z, sr), J.mos(z, sr), J.tune(z, sr, t), len(z) / sr]
+                    memo.write_text(json.dumps(old, ensure_ascii=False))
+                h, p, m, u, d = old[key]
+                r = difflib.SequenceMatcher(None, kana(t), kana(h)).ratio()
+                s = r * 2 + p * .6 + m * .4 + u * 1.6 + (same[f.name] - .98) * 20
                 if f"{k}{i}" not in best or s > best[f"{k}{i}"][0]:
-                    best[f"{k}{i}"] = (s, n, h, m, g, d)
-    memo.write_text(json.dumps(old, ensure_ascii=False))
+                    best[f"{k}{i}"] = (s, f, h, m, u, d, same[f.name])
     return best
 
 
 def main():
-    engine, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    record(engine, out, sys.argv[3:])
-    best, js, size = choose(engine, out), {}, 0
+    work = Path(sys.argv[2]).resolve()
+    if sys.argv[1] == "record":
+        return record(work, sys.argv[3:])
+    best, js, size = choose(work), {}, 0
     for k, ls in LINES.items():
         js[k] = []
         for i, t in enumerate(ls):
-            s, n, h, m, g, d = best[f"{k}{i}"]
-            a, sr = sf.read(out / f"{k}{i}-{n}.wav")
-            b = mp3(level(trim(a, sr)), sr)
+            s, f, h, m, u, d, w = best[f"{k}{i}"]
+            a, sr = sf.read(f)
+            b = mp3(level(tighten(trim(a, sr), sr)), sr)
             size += len(b)
             js[k].append(base64.b64encode(b).decode())
-            print(f"{k}{i} 第{n + 1}次 分{s:.2f} 自然{m:.1f} 停{g:.2f} {d:.1f}秒 {spoken(t)} → {h}")
-    (ROOT / "src" / "voice.js").write_text("/* 由 design/voice.py 產生，不要直接改。日文女聲：Irodori-TTS */\nconst VOICE=" + json.dumps(js, separators=(",", ":")) + ";\n")
-    print(sum(map(len, LINES.values())), "句，", size // 1024, "KB")
+            print(f"{f.stem} 分{s:.2f} 語調{u:.2f} 自然{m:.1f} 同一人{w:.3f} {d:.1f}秒 {t} → {h}")
+    (ROOT / "src" / "voice.js").write_text("/* 由 design/voice.py 產生，不要直接改。日文女聲：Qwen3-TTS */\nconst VOICE=" + json.dumps(js, separators=(",", ":")) + ";\n")
+    b = list(best.values())
+    print(len(b), "句", size // 1024, "KB，平均 語調 %.2f 自然 %.2f" % (np.mean([x[4] for x in b]), np.mean([x[3] for x in b])))
 
 
 if __name__ == "__main__":
