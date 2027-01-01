@@ -104,6 +104,6 @@ python3 tests/one_phone.py    同一支手機：打完整局，中途重新整�
 
 ## 語音
 
-日文女聲是 AI 合成的，用 [Qwen3-TTS 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base)（Apache-2.0 授權）。聲音是用文字描述設計出來的成年女性，不是模仿任何人：`design/voice-ref.flac` 是她的音色，`design/voice-act.flac` 是她的演法。
+日文女聲是 AI 合成的，用 [Qwen3-TTS 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base)（Apache-2.0 授權）。聲音是用文字描述設計出來的成年女性，不是模仿任何人：`design/voice-ref.flac` 是她的音色，`design/voice-play.flac` 是俏皮的演法，`design/voice-mad.flac` 是發瘋的演法。
 
-台詞都在 `design/voice.py` 的 `LINES`。每句錄好幾次，由 `design/voice_judge.py` 挑唸得對、語調順、最自然的一次。改了哪幾種就重錄哪幾種，用法寫在 `voice.py` 開頭。
+台詞都在 `design/voice.py` 的 `LINES`，♪ 是俏皮、† 是發瘋。每句錄好幾次，由 `design/voice_judge.py` 挑唸得對、語調順、最自然的一次。改了哪幾種就重錄哪幾種，用法寫在 `voice.py` 開頭。

@@ -8,7 +8,8 @@ vv/（VOICEVOX Nemo 的引擎，只拿來當標準語重音的尺，不會出現
 
 聲音是用文字描述設計出來的成年女性，不是模仿任何人：
   design/voice-ref.flac  她的音色
-  design/voice-act.flac  她的演法（溫柔、安靜、放不開手的病嬌）
+  design/voice-play.flac 俏皮的演法
+  design/voice-mad.flac  發瘋的演法
 """
 import base64
 import difflib
@@ -23,36 +24,39 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent.parent
-ACT = "どこに行くの？帰るなんて言わないでね。わたし、ずっとここで待ってたんだから。もう、離さないよ。"  # voice-act.flac 唸的字
-TAKES = 3
+ACTS = {  # 兩段演法各自唸的字
+    "♪": ("voice-play.flac", "ねえねえ、わたしのこと、気になってるでしょ？知ってるよ。だって、ぜんぶ見てたもん！ほら、早くこっちに来て？"),
+    "†": ("voice-mad.flac", "逃げるの？あははっ！いいよ、逃げてみて？どこに行っても、ぜったい見つけちゃうから！ねえ、楽しいね？"),
+}
+TAKES = 2
 
-# 什麼時候說什麼。同一種情況有幾句就隨機挑
+# 什麼時候說什麼。同一種情況有幾句就隨機挑。♪ 俏皮，† 發瘋
 LINES = {
-    "start": ["やっと来てくれた。ずっと待ってたんだよ。", "いらっしゃい。もう、帰さないからね。", "今夜も、わたしとだけ飲んでくれるよね？"],
-    "deal": ["どこに行ったか、わかるかな？", "ちゃんと見ててね。わたしのことも。", "目を離しちゃだめだよ？"],
-    "pick": ["ねえ、どれにするの？", "早く選んで。待つのは嫌いなの。", "わたしのおすすめ、聞かないの？"],
-    "idle": ["ねえ、どうして無視するの？", "ねえ、聞いてる？ずっと見てるよ。", "わたしのこと、忘れてないよね？"],
-    "reroll": ["もう、わがままなんだから。", "いいよ。あなたのためなら、何杯でも。"],
-    "trick": ["いいこと、思いついちゃった。", "いたずらの時間だよ。", "逃がさないよ、絶対に。"],
-    "look": ["こっそり、見ちゃおうかな。", "隠しても無駄だよ。全部、知ってるから。"],
-    "liver": ["天使なんて呼ばないで。わたしがいるのに。", "へえ、天使に頼るんだ。"],
-    "both": ["え、二杯も飲んでくれるの？うれしい。", "もっと飲んで。もっと、もっと。"],
-    "ice": ["冷たくしないでよ。泣いちゃうよ？", "ひんやりして、気持ちいいでしょ？"],
-    "spill": ["あら、こぼしちゃったね。", "せっかく入れてあげたのに。ひどいね。"],
-    "flip": ["表と裏、どっちが好き？", "当たるまで、やめちゃだめだよ？"],
-    "wash": ["いらないものは、全部捨てちゃおう。", "全部忘れていいよ。わたしのこと以外は。"],
-    "dbl": ["もっと、濃くしてあげるね。", "愛情たっぷり入れたよ。残さないでね。"],
-    "bell": ["わたしの目を見て。ほら、もう動けない。", "だんだん、飲みたくなってきたでしょ？"],
-    "kiss": ["はい、これはあなたの分。", "わたしのお酒、飲んでくれるよね？"],
-    "clink": ["乾杯しようね。", "ふたりに、乾杯。"],
-    "low": ["もう終わりなの？", "まだまだ、足りないよね？"],
-    "mid": ["いい飲みっぷりだね。もっと見せて？", "ねえ、おいしい？", "えらいね。いい子、いい子。"],
-    "high": ["顔、真っ赤だよ？かわいい。", "ふらふらだね。もう逃げられないね。", "すごい、いっぱい飲んだね。"],
-    "water": ["ふうん、お水なんて飲むんだ。", "お水で逃げるの、ずるいなあ。"],
-    "zero": ["もう、逃げられちゃった。", "ずるい。次は、逃がさないよ。"],
-    "ask": ["帰るの？わたしを置いて？", "いやだ、行かないで。"],
-    "win": ["あなたの勝ち。ますます好きになっちゃった。", "強いね。ねえ、もう一回、遊ぼう？"],
-    "lose": ["あなたの負け。これで、ずっと一緒だね。", "おやすみ。夢の中でも、待ってるからね。"],
+    "start": ["♪やっと来た！もう、待ちくたびれちゃった！", "†いらっしゃい！あははっ、もう帰さないからね？", "♪今夜も、わたしとだけ飲もうね？約束だよ！"],
+    "deal": ["♪さあさあ、どこに行ったでしょう？", "♪ちゃんと見ててよ？わたしのことも！", "†目を離したら、怒っちゃうよ？"],
+    "pick": ["♪ねえねえ、どれにするの？", "♪早く早く！もう待てないよ！", "†どれを選んでも、わたしのものだけどね？"],
+    "idle": ["♪ねえってば！聞いてるの？", "†無視するの？へえ、いい度胸だね。", "†ずっと見てるよ？まばたきもしないで。"],
+    "reroll": ["♪もう、わがままなんだから！", "†いいよ、いいよ！何杯でも入れてあげる！"],
+    "trick": ["♪ふふっ、いいこと思いついちゃった！", "♪いたずらの時間だよ！", "†どこに行くの？ぜったい逃がさないよ？"],
+    "look": ["♪ふふっ、こっそり見ちゃおうかな！", "†あははっ、隠しても無駄だよ？ぜんぶ知ってるもん！"],
+    "liver": ["♪天使なんかより、わたしのほうがいいでしょ？", "†へえ、天使に頼るんだ。やきもち焼いちゃうなあ。"],
+    "both": ["♪え、二杯も飲んでくれるの？だいすき！", "†もっともっと！わたしのために飲んで？"],
+    "ice": ["♪冷たい！でも、気持ちいいでしょ？", "†つめたくしても、無駄だよ？もっと好きになるだけ！"],
+    "spill": ["♪あーあ、こぼれちゃったね！", "†わたしのお酒、捨てたの？ふうん、覚えておくね。"],
+    "flip": ["♪表と裏、どっちが好き？", "†当たるまで、ぜったいやめさせないよ？"],
+    "wash": ["♪いらないカードは、捨てちゃえ！", "†ぜんぶ忘れちゃえ！あははっ、わたしのこと以外はね？"],
+    "dbl": ["♪もっと濃くしちゃおうかな！", "†愛情、倍にしておいたよ？残したら泣いちゃうから！"],
+    "bell": ["†わたしの目を見て？ほら、もう動けないね？", "♪だんだん、飲みたくなってきたでしょ？"],
+    "kiss": ["♪はい、これはあなたの分だよ！", "†わたしのお酒、飲んでくれるよね？ねえ、飲むよね？"],
+    "clink": ["♪乾杯しよう！", "♪ふたりに、乾杯！"],
+    "low": ["♪え、もう終わりなの？", "†ぜんぜん足りないよ？もっと飲もう？"],
+    "mid": ["♪いい飲みっぷりだね！もっと見せて？", "♪ねえねえ、おいしかった？", "♪えらい、えらい！さすがだね！"],
+    "high": ["♪顔、真っ赤だよ？かわいい！", "†ふらふらだね？あははっ、もう逃げられないよ？", "♪すごい！こんなに飲んじゃったの？"],
+    "water": ["†ふうん、お水に逃げるんだ？", "♪お水なんて、ずるいよ！"],
+    "zero": ["♪もう、逃げられちゃった！", "†ずるいなあ。次は、逃がさないからね？"],
+    "ask": ["†帰るの？わたしを置いて？本当に？", "♪やだやだ、行かないで！"],
+    "win": ["♪あなたの勝ち！ふふっ、もっと好きになっちゃった！", "†強いね！ねえねえ、もう一回だけ遊ぼう？"],
+    "lose": ["†あなたの負け！あははっ、これでずっと一緒だね？", "†おやすみ！夢の中まで、会いに行くからね？"],
 }
 
 
@@ -70,8 +74,11 @@ def record(work, only):
     wav = lambda n: (librosa.load(ROOT / "design" / n, sr=24000)[0], 24000)
     emb = lambda a: m.model.extract_speaker_embedding(audio=a.astype(np.float32), sr=24000).float().flatten()
     who = emb(wav("voice-ref.flac")[0])
-    act = m.create_voice_clone_prompt(ref_audio=wav("voice-act.flac"), ref_text=ACT)[0]
-    act.ref_spk_embedding = m.create_voice_clone_prompt(ref_audio=wav("voice-ref.flac"), x_vector_only_mode=True)[0].ref_spk_embedding  # 演法用一段，音色用另一段
+    who7 = m.create_voice_clone_prompt(ref_audio=wav("voice-ref.flac"), x_vector_only_mode=True)[0].ref_spk_embedding
+    acts = {}
+    for c, (f, t) in ACTS.items():  # 演法用一段，音色用另一段
+        acts[c] = m.create_voice_clone_prompt(ref_audio=wav(f), ref_text=t)[0]
+        acts[c].ref_spk_embedding = who7
     for n in range(TAKES + 3):  # 一輪一輪錄，先讓每句都有；點名重錄的多錄三次
         for k, ls in LINES.items():
             for i, t in enumerate(ls):
@@ -79,8 +86,8 @@ def record(work, only):
                 if f.exists() or (only and k not in only and f"{k}{i}" not in only) or (not only and n >= TAKES):
                     continue
                 torch.manual_seed(11 + 101 * n + i)
-                w, sr = m.generate_voice_clone(text=t, language="Japanese", voice_clone_prompt=[act], max_new_tokens=90,
-                                               temperature=.75, top_p=.9, subtalker_temperature=.8)
+                w, sr = m.generate_voice_clone(text=t[1:], language="Japanese", voice_clone_prompt=[acts[t[0]]], max_new_tokens=90,
+                                               temperature=.8, top_p=.92, subtalker_temperature=.85)
                 sf.write(f, w[0], sr)
                 same[f.name] = float(torch.cosine_similarity(emb(w[0]), who, 0))
                 memo.write_text(json.dumps(same))
@@ -96,7 +103,7 @@ def trim(z, sr, db=.012):
     return z
 
 
-def tighten(z, sr, keep=.3):
+def tighten(z, sr, keep=.25):
     """句子和句子中間的空白最多留 keep 秒，聽起來才是一口氣說完"""
     h = sr // 100
     e = np.sqrt(np.convolve(z ** 2, np.ones(h * 3) / (h * 3), "same")[::h])
@@ -137,7 +144,7 @@ def choose(work):
     out, memo = work / "takes", work / "takes" / "score.json"
     old = json.loads(memo.read_text()) if memo.exists() else {}
     same = json.loads((out / "same.json").read_text())
-    kana = lambda t: re.sub(r"[、。！？!?,.\s…「」ー〜~]", "", t)
+    kana = lambda t: J.read(re.sub(r"[あうえふはへ]?[はふへ]{2,}っ?|[アウエフハヘ]?[ハフヘ]{2,}ッ?|ふふっ|フフッ", "、", t))  # 笑聲不算字，其他比讀音
     best = {}
     for k, ls in LINES.items():
         for i, t in enumerate(ls):
@@ -146,11 +153,11 @@ def choose(work):
                 if key not in old:
                     a, sr = sf.read(f)
                     z = tighten(trim(a, sr), sr)
-                    old[key] = [*J.hear(z, sr), J.mos(z, sr), J.tune(z, sr, t), len(z) / sr]
+                    old[key] = [*J.hear(z, sr), J.mos(z, sr), J.tune(z, sr, t[1:]), len(z) / sr, J.span]
                     memo.write_text(json.dumps(old, ensure_ascii=False))
-                h, p, m, u, d = old[key]
-                r = difflib.SequenceMatcher(None, kana(t), kana(h)).ratio()
-                s = r * 2 + p * .6 + m * .4 + u * 1.6 + (same[f.name] - .98) * 20
+                h, p, m, u, d, w = old[key]
+                r = difflib.SequenceMatcher(None, kana(t[1:]), kana(h)).ratio()
+                s = r * 2 + p * .6 + m * .4 + u * 1.6 + (same[f.name] - .98) * 20 + min(w, 16) * .03  # 起伏大的比較有戲
                 if f"{k}{i}" not in best or s > best[f"{k}{i}"][0]:
                     best[f"{k}{i}"] = (s, f, h, m, u, d, same[f.name])
     return best

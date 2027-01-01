@@ -1,5 +1,6 @@
 """幫 voice.py 挑錄音：唸得對不對（語音辨識）、自不自然（UTMOS）、語調像不像日本人（和標準重音比音高曲線）"""
 import io
+import re
 import sys
 
 import librosa
@@ -33,6 +34,13 @@ class Judge:
         s = list(self.ear.transcribe(x, language="ja", beam_size=5)[0])
         return "".join(i.text for i in s), sum(i.avg_logprob for i in s) / max(1, len(s))
 
+    def read(self, text):
+        """讀音，只留片假名：勝ち 和 価値 算一樣"""
+        try:
+            return re.sub(r"[^ァ-ヴ]", "", self.std.create_audio_query(text, 10004).kana)
+        except Exception:
+            return ""
+
     def curve(self, a, sr):
         x = librosa.resample(a.astype(np.float32), orig_sr=sr, target_sr=16000)
         f = librosa.pyin(x, fmin=90, fmax=600, sr=16000, frame_length=1024, hop_length=160)[0]
@@ -46,6 +54,8 @@ class Judge:
         if text not in self.memo:
             self.memo[text] = [self.curve(*sf.read(io.BytesIO(self.std.tts(text, i)))) for i in (10004, 10008)]
         g, c = self.curve(a, sr)
+        v = g[~np.isnan(g)]
+        self.span = float(np.percentile(v, 92) - np.percentile(v, 8)) if len(v) else 0  # 音高起伏，半音
         r = []
         for h, d in self.memo[text]:
             p = librosa.sequence.dtw(d, c, metric="cosine")[1]
